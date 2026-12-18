@@ -34,7 +34,6 @@ SKILL_SUBPATH = "skills/conduktor"
 
 # Offline CLI run: these errors mean the command parsed and only lacked a server or a local file.
 CLI_OK = re.compile(r"CDK_BASE_URL|CDK_GATEWAY_BASE_URL|no such file or directory|Cannot create (gateway|console) client")
-CLI_ENV = {"HOME": "/tmp", "PATH": "/usr/bin:/bin"}
 
 
 # ---------- workspace ----------
@@ -143,14 +142,18 @@ def extract_cli_commands(text: str) -> list[list[str]]:
 
 def check_cli(answer: str, cli_bin: str) -> dict:
     cmds = extract_cli_commands(answer)
+    exe = str(Path(shutil.which(cli_bin) or cli_bin).resolve())  # resolved before PATH is narrowed
     bad = []
     for argv in cmds:
-        try:
-            p = subprocess.run([cli_bin, *argv], env=CLI_ENV, stdin=subprocess.DEVNULL,
-                               capture_output=True, text=True, timeout=15)
-        except subprocess.TimeoutExpired:
-            bad.append(f"timeout: conduktor {' '.join(argv)}")
-            continue
+        # Commands like `template -o f.yaml` or `--state-file` write files: keep them in a throwaway dir.
+        with tempfile.TemporaryDirectory(prefix="cli-eval-") as scratch:
+            try:
+                p = subprocess.run([exe, *argv],
+                                   cwd=scratch, env={"HOME": scratch, "PATH": "/usr/bin:/bin"},
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
+            except subprocess.TimeoutExpired:
+                bad.append(f"timeout: conduktor {' '.join(argv)}")
+                continue
         out = (p.stderr + p.stdout).strip()
         placeholder_hit = any(re.fullmatch(r"<[^>]+>", t) and t in out for t in argv)  # e.g. --expires-at <date>
         if p.returncode != 0 and not CLI_OK.search(out) and not placeholder_hit:
