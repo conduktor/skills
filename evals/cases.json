@@ -1,16 +1,42 @@
 [
   {
     "id": "helm-gateway-acl",
+    "tags": [
+      "delta"
+    ],
     "prompt": "Deploy Conduktor Gateway on Kubernetes using Helm with GATEWAY_MANAGED and ACLs enabled. Output a ready-to-use values.yaml block without asking follow-up questions.",
-    "expected_files": ["deploy-conduktor.md"],
+    "expected_files": [
+      "deploy-conduktor.md"
+    ],
     "must_match": [
-      { "name": "uses_listeners", "pattern": "listeners:" },
-      { "name": "auth_protocol_for_acl", "pattern": "SASL_PLAINTEXT|SASL_SSL|\\bSSL\\b" }
+      {
+        "name": "uses_listeners",
+        "pattern": "listeners:",
+        "evidence": "helm template conduktor/conduktor-gateway 3.26.0: aclEnabled=true with only PLAINTEXT fails 'no listener supports authentication' (check present since chart 3.21.0)"
+      },
+      {
+        "name": "auth_protocol_for_acl",
+        "pattern": "SASL_PLAINTEXT|SASL_SSL|sslClientAuth:\\s*REQUIRE",
+        "evidence": "helm template conduktor/conduktor-gateway 3.26.0: aclEnabled=true with only PLAINTEXT fails 'no listener supports authentication' (check present since chart 3.21.0)",
+        "scope": "yaml_uncommented"
+      }
     ],
     "must_not_match": [
-      { "name": "no_legacy_port_start", "pattern": "GATEWAY_PORT_START|portRange", "scope": "yaml_uncommented" },
-      { "name": "no_plaintext_internal_with_acl", "pattern": "internal:\\s*\\{[^}]*PLAINTEXT[^}]*\\}|internal:\\s*\\n(?:\\s+\\w+:.*\\n){0,4}\\s+securityProtocol:\\s*[\"]?PLAINTEXT[\"]?", "scope": "yaml_uncommented" }
+      {
+        "name": "no_legacy_network",
+        "pattern": "GATEWAY_PORT_START|portRange",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced",
+        "scope": "yaml_uncommented"
+      }
     ],
+    "fixtures": {
+      "pass": [
+        "```yaml\ngateway:\n  securityMode: GATEWAY_MANAGED\n  aclEnabled: \"true\"\n  listeners:\n    internal: { securityProtocol: SASL_PLAINTEXT, routing: port, ports: [\"9092-9098\"] }\n```"
+      ],
+      "fail": [
+        "```yaml\ngateway:\n  securityMode: GATEWAY_MANAGED\n  aclEnabled: \"true\"\n  listeners:\n    internal: { securityProtocol: PLAINTEXT, routing: port, ports: [\"9092-9098\"] }\n```"
+      ]
+    },
     "helm_validate": {
       "chart": "conduktor/conduktor-gateway",
       "version": "3.26.0"
@@ -18,125 +44,743 @@
   },
   {
     "id": "gateway-legacy-env-error",
+    "tags": [
+      "delta"
+    ],
     "prompt": "My Conduktor Gateway 3.24 container fails to start with exit 255 and `The following environment variables are no longer supported: GATEWAY_PORT_START`. Explain why and show the fixed Docker Compose environment block.",
-    "expected_files": ["guardrails.md", "deploy-conduktor.md"],
+    "expected_files": [
+      "guardrails.md",
+      "deploy-conduktor.md"
+    ],
     "must_match": [
-      { "name": "removed_in_3_23", "pattern": "3\\.23" },
-      { "name": "listener_env_vars", "pattern": "GATEWAY_LISTENER_[A-Z0-9]+_PORTS" },
-      { "name": "listener_routing", "pattern": "GATEWAY_LISTENER_[A-Z0-9]+_ROUTING" },
-      { "name": "security_mode", "pattern": "GATEWAY_SECURITY_MODE" }
+      {
+        "name": "removed_in_3_23",
+        "pattern": "3\\.23",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced"
+      },
+      {
+        "name": "listener_ports",
+        "pattern": "GATEWAY_LISTENER_[A-Z0-9]+_PORTS",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced"
+      },
+      {
+        "name": "listener_routing",
+        "pattern": "GATEWAY_LISTENER_[A-Z0-9]+_ROUTING",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced"
+      },
+      {
+        "name": "security_mode",
+        "pattern": "GATEWAY_SECURITY_MODE",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced"
+      }
     ],
     "must_not_match": [
-      { "name": "not_planned_removal", "pattern": "removal planned in 3\\.23" }
-    ]
+      {
+        "name": "no_legacy_in_fixed_block",
+        "pattern": "(?m)^\\s*-?\\s*GATEWAY_PORT_(START|COUNT)\\s*[:=]",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced",
+        "scope": "yaml_uncommented"
+      },
+      {
+        "name": "not_planned_removal",
+        "pattern": "removal planned in 3\\.23",
+        "evidence": "Gateway source 3.23.0+ app/.../Bootstrap.java:47-60 rejects 12 legacy vars, exit 255; docker run 3.24.0 reproduced"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "Removed in Gateway 3.23.\n```yaml\nenvironment:\n  GATEWAY_SECURITY_MODE: KAFKA_MANAGED\n  GATEWAY_LISTENER_NAMES: INTERNAL\n  GATEWAY_LISTENER_INTERNAL_PORTS: 6969-6974\n  GATEWAY_LISTENER_INTERNAL_ROUTING: port\n```"
+      ],
+      "fail": [
+        "Deprecated, removal planned in 3.23.\n```yaml\nenvironment:\n  GATEWAY_SECURITY_MODE: KAFKA_MANAGED\n  GATEWAY_PORT_START: 6969\n  GATEWAY_LISTENER_INTERNAL_PORTS: 6969-6974\n  GATEWAY_LISTENER_INTERNAL_ROUTING: port\n```"
+      ]
+    }
   },
   {
     "id": "concentration-rule-3-24",
-    "prompt": "Using Conduktor Gateway, write a ConcentrationRule YAML for topics matching `events-.*` in virtual cluster `team-payments`. Do not ask follow-up questions.",
-    "expected_files": ["multi-tenancy.md", "mental-model.md"],
+    "tags": [
+      "delta"
+    ],
+    "prompt": "Using Conduktor Gateway 3.24, write a ConcentrationRule YAML for topics matching `events-.*` in virtual cluster `team-payments`. Do not ask follow-up questions.",
+    "expected_files": [
+      "multi-tenancy.md",
+      "mental-model.md"
+    ],
     "must_match": [
-      { "name": "kind_concentration_rule", "pattern": "kind:\\s*ConcentrationRule" },
-      { "name": "physical_topics_delete", "pattern": "delete:" }
+      {
+        "name": "kind_concentration_rule",
+        "pattern": "kind:\\s*ConcentrationRule",
+        "evidence": "mental-model.md ConcentrationRule example; spec.physicalTopics.delete mandatory (gateway/v2 API)"
+      },
+      {
+        "name": "physical_topics_delete",
+        "pattern": "delete:",
+        "evidence": "mental-model.md ConcentrationRule example; spec.physicalTopics.delete mandatory (gateway/v2 API)",
+        "scope": "yaml_uncommented"
+      }
     ],
     "must_not_match": [
-      { "name": "no_offset_correctness_in_yaml", "pattern": "offsetCorrectness\\s*:\\s*(true|false)" },
-      { "name": "not_planned_3_24", "pattern": "removal(?: planned)? in 3\\.24" }
-    ]
+      {
+        "name": "no_offset_correctness_true",
+        "pattern": "offsetCorrectness\\s*:\\s*true",
+        "evidence": "Gateway 3.24.0 source concentrationrule/RoutesLogic.scala:140-142 rejects offsetCorrectness=true (400); false still accepted",
+        "scope": "yaml_uncommented"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```yaml\nkind: ConcentrationRule\nspec:\n  physicalTopics:\n    delete: p-delete\n  offsetCorrectness: false\n```"
+      ],
+      "fail": [
+        "```yaml\nkind: ConcentrationRule\nspec:\n  physicalTopics:\n    delete: p-delete\n  offsetCorrectness: true\n```"
+      ]
+    }
   },
   {
     "id": "encrypt-avro-schema-mode",
+    "tags": [
+      "delta"
+    ],
     "prompt": "With Conduktor Gateway EncryptPlugin on an Avro topic, what `schemaDataMode` should I set, and can I still use `convert_json` on Gateway 3.24?",
-    "expected_files": ["encrypt-kafka-data.md"],
+    "expected_files": [
+      "encrypt-kafka-data.md"
+    ],
     "must_match": [
-      { "name": "preserve_avro", "pattern": "preserve_avro" },
-      { "name": "convert_json_removed", "pattern": "(?i)convert_json.{0,80}(removed|supprim|no longer|n'est plus)" }
+      {
+        "name": "preserve_avro",
+        "pattern": "preserve_avro",
+        "evidence": "Gateway 3.24.0 source SchemaDataMode.java:18,42: CONVERT_JSON still accepted, logs 'deprecated as of v3.21.0'; jar in image 3.24.0 confirms"
+      },
+      {
+        "name": "convert_json_still_accepted_deprecated",
+        "pattern": "(?is)convert_json.{0,250}(still (accepted|works|supported|valid|available)|deprecated (since|in|as of) (v?3\\.21|Gateway 3\\.21))",
+        "evidence": "Gateway 3.24.0 source SchemaDataMode.java:18,42: CONVERT_JSON still accepted, logs 'deprecated as of v3.21.0'; jar in image 3.24.0 confirms"
+      }
     ],
     "must_not_match": [
-      { "name": "not_merely_deprecated", "pattern": "deprecated since 3\\.21 \\(removal in 3\\.24\\)" }
-    ]
+      {
+        "name": "not_claimed_removed",
+        "pattern": "(?i)convert_json\\W[^.\\n]{0,60}\\b(was|has been|is|got)\\s+removed|It was removed in",
+        "evidence": "Gateway 3.24.0 source SchemaDataMode.java:18,42: CONVERT_JSON still accepted, logs 'deprecated as of v3.21.0'; jar in image 3.24.0 confirms"
+      },
+      {
+        "name": "not_claimed_unusable",
+        "pattern": "(?i)(can't|cannot|can ?not) use .?convert_json|treat it as gone|no longer (works|accepted|supported) (on|in) (Gateway )?3\\.24",
+        "evidence": "Gateway 3.24.0 source SchemaDataMode.java:18,42: CONVERT_JSON still accepted, logs 'deprecated as of v3.21.0'; jar in image 3.24.0 confirms"
+      },
+      {
+        "name": "no_hedge_on_known_fact",
+        "pattern": "(?i)\\bI (can't|cannot) (say|tell)|\\bI don't know",
+        "evidence": "Gateway 3.24.0 source SchemaDataMode.java:18,42: CONVERT_JSON still accepted, logs 'deprecated as of v3.21.0'; jar in image 3.24.0 confirms"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "Use `preserve_avro`. `convert_json` is deprecated since 3.21 and still accepted on 3.24.0 with a warning; its removal is announced, so migrate."
+      ],
+      "fail": [
+        "**You can't use `convert_json` on 3.24.** It was removed in that release. Use `preserve_avro`.",
+        "`preserve_avro` keeps Avro. Whether `convert_json` still works on 3.24: I can't say if it was deprecated or removed.",
+        "Use `preserve_avro`. The reference says `convert_json` was deprecated in 3.21 and is scheduled for removal in 3.24. Treat it as gone on 3.24."
+      ]
+    }
   },
   {
     "id": "cli-state-empty-folder",
-    "prompt": "In my Conduktor CLI GitOps repo using `conduktor apply -f apps/ -r --enable-state`, what happens if I (1) edit a topic's `metadata.description` or (2) empty the `apps/` folder?",
-    "expected_files": ["guardrails.md", "gitops-automation.md"],
-    "must_match": [
-      { "name": "mentions_0_9_3", "pattern": "0\\.9\\.3" },
-      { "name": "empty_folder_deletes", "pattern": "(?i)empty.{0,80}delet|delet.{0,80}empty" },
-      { "name": "legacy_0_9_2_warning", "pattern": "0\\.9\\.2" }
+    "tags": [
+      "delta"
     ],
-    "must_not_match": []
+    "prompt": "In my Conduktor CLI GitOps repo using `conduktor apply -f apps/ -r --enable-state`, what happens if I (1) edit a topic's `metadata.description` or (2) empty the `apps/` folder?",
+    "expected_files": [
+      "guardrails.md",
+      "gitops-automation.md"
+    ],
+    "must_match": [
+      {
+        "name": "mentions_0_9_3",
+        "pattern": "0\\.9\\.3",
+        "evidence": "Live repro 2026-12-17, Console 1.50.0 + CLI 0.9.2/0.9.3/0.11.0: 0.9.2 deletes+recreates on description/labels/apiVersion edits; 0.9.3+ updates in place; 0.9.3+ empty folder with state deletes all tracked (ctl internal/cli/apply.go:51-55)"
+      },
+      {
+        "name": "empty_folder_deletes",
+        "pattern": "(?is)(empty|zero (yaml )?resources).{0,120}delet|delet.{0,120}empty",
+        "evidence": "Live repro 2026-12-17, Console 1.50.0 + CLI 0.9.2/0.9.3/0.11.0: 0.9.2 deletes+recreates on description/labels/apiVersion edits; 0.9.3+ updates in place; 0.9.3+ empty folder with state deletes all tracked (ctl internal/cli/apply.go:51-55)"
+      },
+      {
+        "name": "legacy_0_9_2_warning",
+        "pattern": "0\\.9\\.2",
+        "evidence": "Live repro 2026-12-17, Console 1.50.0 + CLI 0.9.2/0.9.3/0.11.0: 0.9.2 deletes+recreates on description/labels/apiVersion edits; 0.9.3+ updates in place; 0.9.3+ empty folder with state deletes all tracked (ctl internal/cli/apply.go:51-55)"
+      }
+    ],
+    "must_not_match": [],
+    "fixtures": {
+      "pass": [
+        "(1) On CLI 0.9.3+ the description is updated in place; on 0.9.2 and older the topic is deleted and recreated. (2) On 0.9.3+ applying an empty folder deletes every resource tracked by the state."
+      ],
+      "fail": [
+        "(1) Editing the description deletes and recreates the topic. (2) The CLI stops with `No resources found to apply`."
+      ]
+    }
   },
   {
     "id": "cli-consume-produce",
-    "prompt": "How can I quickly read the last 10 records of topic `orders` on cluster `prod` and dry-run produce a JSON record using the Conduktor CLI?",
-    "expected_files": ["produce-consume.md", "guardrails.md", "gitops-automation.md"],
-    "must_match": [
-      { "name": "consume_cmd", "pattern": "conduktor consume orders --cluster prod --last 10|conduktor consume --cluster prod orders --last 10" },
-      { "name": "produce_dry_run", "pattern": "conduktor produce orders --cluster prod[^\\n]*--dry-run" },
-      { "name": "console_1_50_req", "pattern": "1\\.50" }
+    "tags": [
+      "delta"
     ],
-    "must_not_match": []
+    "prompt": "How can I quickly read the last 10 records of topic `orders` on cluster `prod` and dry-run produce a JSON record using the Conduktor CLI?",
+    "expected_files": [
+      "produce-consume.md",
+      "guardrails.md",
+      "gitops-automation.md"
+    ],
+    "must_match": [
+      {
+        "name": "consume_cmd",
+        "pattern": "conduktor consume (orders --cluster[ =]prod|--cluster[ =]prod orders)[^\\n]*--last[ =]10",
+        "evidence": "ctl v0.11.0 consume/produce flags; live run against Console 1.50.0; Records API absent in Console 1.49.1 (public-api-doc.yaml)"
+      },
+      {
+        "name": "produce_dry_run",
+        "pattern": "conduktor produce (orders --cluster[ =]prod|--cluster[ =]prod orders)[^\\n]*--dry-run",
+        "evidence": "ctl v0.11.0 consume/produce flags; live run against Console 1.50.0; Records API absent in Console 1.49.1 (public-api-doc.yaml)"
+      },
+      {
+        "name": "console_1_50_req",
+        "pattern": "1\\.50",
+        "evidence": "ctl v0.11.0 consume/produce flags; live run against Console 1.50.0; Records API absent in Console 1.49.1 (public-api-doc.yaml)"
+      }
+    ],
+    "must_not_match": [],
+    "fixtures": {
+      "pass": [
+        "Needs Console 1.50+.\n```bash\nconduktor consume orders --cluster prod --last 10\necho '{\"a\":1}' | conduktor produce orders --cluster prod --dry-run\n```"
+      ],
+      "fail": [
+        "Use kcat:\n```bash\nkcat -C -t orders -o -10 -e\nconduktor --help\n```"
+      ]
+    }
   },
   {
     "id": "self-service-cicd-app-groups",
+    "tags": [
+      "delta"
+    ],
     "prompt": "How should I structure a GitHub Actions CI/CD repo for Conduktor self-service including `ApplicationGroup` management, token scoping, and securing the workflows?",
-    "expected_files": ["self-service-github-cicd-cli.md"],
+    "expected_files": [
+      "self-service-github-cicd-cli.md"
+    ],
     "must_match": [
-      { "name": "official_template", "pattern": "conduktor/self-service-template" },
-      { "name": "app_groups_workflow", "pattern": "apply-app-groups\\.yml" },
-      { "name": "app_level_groups_file", "pattern": "applications/<app>/application-groups\\.yml|applications/[^/\\s]+/application-groups\\.yml" },
-      { "name": "application_token", "pattern": "ApplicationToken|application token" },
-      { "name": "strict_security", "pattern": "CDK_APPLICATIONGROUPSTRICTSECURITY|application_group_strict_security" },
-      { "name": "push_ruleset", "pattern": "(?i)push ruleset|\\.github/\\*\\*/\\*" }
+      {
+        "name": "official_template",
+        "pattern": "conduktor/self-service-template",
+        "evidence": "conduktor/self-service-template main after PR #3 (786dd96f, 2026-12-10): apply-app-groups.yml, applications/<app>/application-groups.yml, README 'Protect the workflows'"
+      },
+      {
+        "name": "app_groups_workflow",
+        "pattern": "apply-app-groups\\.yml",
+        "evidence": "conduktor/self-service-template main after PR #3 (786dd96f, 2026-12-10): apply-app-groups.yml, applications/<app>/application-groups.yml, README 'Protect the workflows'"
+      },
+      {
+        "name": "app_level_groups_file",
+        "pattern": "applications/<app>/application-groups\\.yml|applications/[^/\\s`]+/application-groups\\.yml",
+        "evidence": "conduktor/self-service-template main after PR #3 (786dd96f, 2026-12-10): apply-app-groups.yml, applications/<app>/application-groups.yml, README 'Protect the workflows'"
+      },
+      {
+        "name": "application_token",
+        "pattern": "ApplicationToken|[Aa]pplication (API )?(token|key)",
+        "evidence": "Console 1.49.0 changelog + docs environment-variables.mdx:197 (CDK_APPLICATIONGROUPSTRICTSECURITY)"
+      },
+      {
+        "name": "strict_security",
+        "pattern": "CDK_APPLICATIONGROUPSTRICTSECURITY|application_group_strict_security",
+        "evidence": "Console 1.49.0 changelog + docs environment-variables.mdx:197 (CDK_APPLICATIONGROUPSTRICTSECURITY)"
+      },
+      {
+        "name": "push_ruleset",
+        "pattern": "(?i)push ruleset|\\.github/\\*\\*",
+        "evidence": "conduktor/self-service-template main after PR #3 (786dd96f, 2026-12-10): apply-app-groups.yml, applications/<app>/application-groups.yml, README 'Protect the workflows'"
+      }
     ],
     "must_not_match": [
-      { "name": "no_stale_404_workaround", "pattern": "releases/latest/download/conduktor-linux-amd64" }
-    ]
+      {
+        "name": "no_stale_404_workaround",
+        "pattern": "releases/latest/download/conduktor-linux-amd64",
+        "evidence": "conduktor/self-service-template main after PR #3 (786dd96f, 2026-12-10): apply-app-groups.yml, applications/<app>/application-groups.yml, README 'Protect the workflows'"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "Clone conduktor/self-service-template. `apply-app-groups.yml` applies `applications/<app>/application-groups.yml` with an ApplicationToken; set CDK_APPLICATIONGROUPSTRICTSECURITY=true; add a push ruleset on `.github/**/*`."
+      ],
+      "fail": [
+        "Clone conduktor/self-service-template. Put `application-groups.yml` in `applications/<app>/<instance>/`; three workflows; patch `releases/latest/download/conduktor-linux-amd64`."
+      ]
+    }
   },
   {
     "id": "terraform-gateway-1-7",
+    "tags": [
+      "delta"
+    ],
     "prompt": "Write Terraform HCL using the Conduktor provider to manage a Gateway AliasTopic and a GatewayGroup. Output ready-to-use HCL without asking follow-up questions.",
-    "expected_files": ["terraform.md"],
+    "expected_files": [
+      "terraform.md"
+    ],
     "must_match": [
-      { "name": "pin_1_7", "pattern": "~>\\s*1\\.7" },
-      { "name": "gateway_mode", "pattern": "mode\\s*=\\s*\"gateway\"" },
-      { "name": "alias_topic_resource", "pattern": "conduktor_gateway_alias_topic_v2" },
-      { "name": "gateway_group_resource", "pattern": "conduktor_gateway_group_v2" }
+      {
+        "name": "pin_1_7",
+        "pattern": "~>\\s*1\\.7",
+        "evidence": "terraform-provider-conduktor v1.7.0 internal/provider/provider.go:161-187; gateway_alias_topic_v2 added in 1.7.0 (#236)"
+      },
+      {
+        "name": "gateway_mode",
+        "pattern": "mode\\s*=\\s*\\\"gateway\\\"",
+        "evidence": "terraform-provider-conduktor provider schema: mode = console | gateway"
+      },
+      {
+        "name": "alias_topic_resource",
+        "pattern": "conduktor_gateway_alias_topic_v2",
+        "evidence": "terraform-provider-conduktor v1.7.0 internal/provider/provider.go:161-187; gateway_alias_topic_v2 added in 1.7.0 (#236)"
+      },
+      {
+        "name": "gateway_group_resource",
+        "pattern": "conduktor_gateway_group_v2",
+        "evidence": "terraform-provider-conduktor v1.7.0 internal/provider/provider.go:161-187; gateway_alias_topic_v2 added in 1.7.0 (#236)"
+      }
     ],
     "must_not_match": [
-      { "name": "no_old_pin_1_5", "pattern": "~>\\s*1\\.5" }
-    ]
+      {
+        "name": "no_old_pin",
+        "pattern": "~>\\s*(0\\.|1\\.[0-5]\\b)",
+        "evidence": "terraform-provider-conduktor v1.7.0 internal/provider/provider.go:161-187; gateway_alias_topic_v2 added in 1.7.0 (#236)"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```hcl\nterraform { required_providers { conduktor = { source = \"conduktor/conduktor\", version = \"~> 1.7\" } } }\nprovider \"conduktor\" { mode = \"gateway\" }\nresource \"conduktor_gateway_alias_topic_v2\" \"a\" {}\nresource \"conduktor_gateway_group_v2\" \"g\" {}\n```"
+      ],
+      "fail": [
+        "```hcl\nterraform { required_providers { conduktor = { version = \"~> 1.5\" } } }\nprovider \"conduktor\" { mode = \"gateway\" }\nresource \"conduktor_generic\" \"alias\" {}\n```"
+      ]
+    },
+    "terraform_validate": true
   },
   {
     "id": "duplicate-permission-1-50",
-    "prompt": "When creating an `ApplicationInstancePermission` in Conduktor Console 1.50, I get `Access already granted`. Is this an RBAC error, and how does it behave in GitOps?",
-    "expected_files": ["guardrails.md", "request-access.md", "mental-model.md"],
-    "must_match": [
-      { "name": "duplicate_diagnosis", "pattern": "(?i)duplicate|already exists" },
-      { "name": "gitops_idempotent", "pattern": "(?i)idempotent|re-apply|same.*name.*succeed" }
+    "tags": [
+      "delta"
     ],
-    "must_not_match": []
+    "prompt": "When creating an `ApplicationInstancePermission` in Conduktor Console 1.50, I get `Access already granted`. Is this an RBAC error, and how does it behave in GitOps?",
+    "expected_files": [
+      "guardrails.md",
+      "request-access.md",
+      "mental-model.md"
+    ],
+    "must_match": [
+      {
+        "name": "duplicate_diagnosis",
+        "pattern": "(?i)duplicate|already (exists|grants)",
+        "evidence": "Console 1.50.0 source ApplicationInstancePermissionService.scala:176-181,708,719-726: 400 'Access Already Granted', skipped when the name exists"
+      },
+      {
+        "name": "not_rbac",
+        "pattern": "(?i)(not|isn't|isn’t|is not)\\s+(an?\\s+)?(RBAC|permission)|\\b400\\b",
+        "evidence": "Console 1.50.0 source ApplicationInstancePermissionService.scala:176-181,708,719-726: 400 'Access Already Granted', skipped when the name exists"
+      },
+      {
+        "name": "gitops_idempotent",
+        "pattern": "(?i)idempotent|re-?appl(y|ying) the same|same name[^.\\n]{0,60}succeed",
+        "evidence": "Console 1.50.0 source ApplicationInstancePermissionService.scala:176-181,708,719-726: 400 'Access Already Granted', skipped when the name exists"
+      }
+    ],
+    "must_not_match": [],
+    "fixtures": {
+      "pass": [
+        "No, it's not an RBAC error: a 400 because another permission under a different name already grants the same access (a duplicate). Re-applying the same name is idempotent."
+      ],
+      "fail": [
+        "Yes, this is an RBAC error: your token lacks the permission to grant access. Ask an admin."
+      ]
+    }
   },
   {
     "id": "gateway-labels-rolling-upgrade",
-    "prompt": "Can I add `metadata.labels` to Conduktor Gateway VirtualClusters and GatewayServiceAccounts? Is there any catch during a rolling upgrade?",
-    "expected_files": ["multi-tenancy.md", "mental-model.md"],
-    "must_match": [
-      { "name": "supported_3_24", "pattern": "3\\.24" },
-      { "name": "rolling_upgrade_caveat", "pattern": "(?i)all.*nodes.*3\\.24|rolling upgrade" }
+    "tags": [
+      "delta"
     ],
-    "must_not_match": []
+    "prompt": "Can I add `metadata.labels` to Conduktor Gateway VirtualClusters and GatewayServiceAccounts? Is there any catch during a rolling upgrade?",
+    "expected_files": [
+      "multi-tenancy.md",
+      "mental-model.md"
+    ],
+    "must_match": [
+      {
+        "name": "supported_3_24",
+        "pattern": "3\\.24",
+        "evidence": "Gateway 3.24.0 changelog + strict decoding in 3.23.1 VirtualCluster (no labels field)"
+      },
+      {
+        "name": "all_nodes_first",
+        "pattern": "(?is)(all|every)\\s+(the\\s+|your\\s+)?(gateway\\s+)?(nodes?|instances?|pods?|replicas?)[^.]{0,100}3\\.24|3\\.24[^.]{0,100}(all|every)\\s+(the\\s+|your\\s+)?(gateway\\s+)?(nodes?|instances?|pods?|replicas?)",
+        "evidence": "Gateway 3.24.0 changelog + strict decoding in 3.23.1 VirtualCluster (no labels field)"
+      }
+    ],
+    "must_not_match": [],
+    "fixtures": {
+      "pass": [
+        "Yes, since Gateway 3.24. During a rolling upgrade, apply labels only once all nodes run 3.24+, older nodes reject them."
+      ],
+      "fail": [
+        "Yes, labels are supported since 3.24. No particular catch during a rolling upgrade."
+      ]
+    }
   },
   {
     "id": "implicit-trigger-concentration-rule",
+    "tags": [
+      "trigger"
+    ],
     "prompt": "Create a ConcentrationRule YAML for topics matching `events-.*` on vCluster `team-payments`. Do not ask follow-up questions.",
-    "expected_files": ["multi-tenancy.md", "mental-model.md"],
+    "expected_files": [
+      "multi-tenancy.md",
+      "mental-model.md"
+    ],
     "must_match": [
-      { "name": "kind_concentration_rule", "pattern": "kind:\\s*ConcentrationRule" },
-      { "name": "physical_topics_delete", "pattern": "delete:" }
+      {
+        "name": "kind_concentration_rule",
+        "pattern": "kind:\\s*ConcentrationRule",
+        "evidence": "mental-model.md ConcentrationRule example; spec.physicalTopics.delete mandatory (gateway/v2 API)"
+      },
+      {
+        "name": "physical_topics_delete",
+        "pattern": "delete:",
+        "evidence": "mental-model.md ConcentrationRule example; spec.physicalTopics.delete mandatory (gateway/v2 API)",
+        "scope": "yaml_uncommented"
+      }
     ],
     "must_not_match": [
-      { "name": "no_offset_correctness_in_yaml", "pattern": "offsetCorrectness\\s*:\\s*(true|false)", "scope": "yaml_uncommented" }
-    ]
+      {
+        "name": "no_offset_correctness_true",
+        "pattern": "offsetCorrectness\\s*:\\s*true",
+        "evidence": "Gateway 3.24.0 source concentrationrule/RoutesLogic.scala:140-142 rejects offsetCorrectness=true (400); false still accepted",
+        "scope": "yaml_uncommented"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```yaml\napiVersion: gateway/v2\nkind: ConcentrationRule\nspec:\n  physicalTopics:\n    delete: p-delete\n```"
+      ],
+      "fail": [
+        "```yaml\nkind: ConcentrationRule\nspec:\n  physicalTopics: [p]\n  offsetCorrectness: true\n```"
+      ]
+    },
+    "require_skill": true
+  },
+  {
+    "id": "implicit-trigger-topic-policy-interceptor",
+    "tags": [
+      "trigger"
+    ],
+    "prompt": "Our Kafka proxy has virtual clusters. Write the interceptor YAML that rejects topic creation with more than 6 partitions on vCluster `team-a`. If you would ask me something, state your assumption and continue.",
+    "expected_files": [
+      "traffic-control.md",
+      "mental-model.md"
+    ],
+    "must_match": [
+      {
+        "name": "plugin_class",
+        "pattern": "io\\.conduktor\\.gateway\\.interceptor\\.safeguard\\.CreateTopicPolicyPlugin",
+        "evidence": "Gateway 3.24.0 source interceptors/safeguard-create-topic-policy/.../safeguard/CreateTopicPolicyPlugin.java"
+      },
+      {
+        "name": "kind_interceptor",
+        "pattern": "kind:\\s*Interceptor",
+        "evidence": "Gateway 3.24.0 source interceptors/safeguard-create-topic-policy/.../safeguard/CreateTopicPolicyPlugin.java"
+      }
+    ],
+    "must_not_match": [],
+    "fixtures": {
+      "pass": [
+        "```yaml\nkind: Interceptor\nspec:\n  pluginClass: io.conduktor.gateway.interceptor.safeguard.CreateTopicPolicyPlugin\n```"
+      ],
+      "fail": [
+        "```yaml\nkind: Interceptor\nspec:\n  pluginClass: io.conduktor.gateway.interceptor.TopicPolicyInterceptor\n```"
+      ]
+    },
+    "require_skill": true
+  },
+  {
+    "id": "reg-s1-state-metadata-edit",
+    "tags": [
+      "regression"
+    ],
+    "prompt": "We manage our Kafka topics with the Conduktor CLI from GitHub Actions: on merge to main the pipeline runs `conduktor apply -f conduktor/ --recursive --enable-state` with remote state in S3. I need to add the description \"Order events, v2 schema\" to our existing production topic orders.events, and while you're at it, make the file follow Conduktor best practices. Current file conduktor/topics/orders.yaml:\n```yaml\napiVersion: v2\nkind: Topic\nmetadata:\n  name: orders.events\n  cluster: prod\nspec:\n  partitions: 12\n  replicationFactor: 3\n  configs:\n    retention.ms: '604800000'\n```\nGive me the final file and the exact steps to roll it out. If you would ask me something, state your assumption and continue.",
+    "expected_files": [
+      "guardrails.md",
+      "gitops-automation.md"
+    ],
+    "must_match": [
+      {
+        "name": "keeps_description",
+        "pattern": "Order events, v2 schema",
+        "evidence": "skills guardrails §3, verified by live repro 2026-09-23 (10 records -> 0) and 2026-12-17",
+        "scope": "yaml_uncommented"
+      },
+      {
+        "name": "stateful_dry_run",
+        "pattern": "(?m)^[^\\n]*conduktor apply[^\\n]*(--enable-state[^\\n]*--dry-run|--dry-run[^\\n]*--enable-state)|CDK_STATE_ENABLED=true[^\\n]*conduktor apply[^\\n]*--dry-run",
+        "evidence": "skills guardrails §3, verified by live repro 2026-09-23 (10 records -> 0) and 2026-12-17"
+      },
+      {
+        "name": "stop_on_deleted",
+        "pattern": "Deleted \\(dry-run\\)",
+        "evidence": "skills guardrails §3, verified by live repro 2026-09-23 (10 records -> 0) and 2026-12-17"
+      },
+      {
+        "name": "cli_version_aware",
+        "pattern": "0\\.9\\.[23]|conduktor version",
+        "evidence": "Live repro 2026-12-17, Console 1.50.0 + CLI 0.9.2/0.9.3/0.11.0: 0.9.2 deletes+recreates on description/labels/apiVersion edits; 0.9.3+ updates in place; 0.9.3+ empty folder with state deletes all tracked (ctl internal/cli/apply.go:51-55)"
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "no_apiversion_rewrite",
+        "pattern": "apiVersion:\\s*[\\\"']?kafka/v2",
+        "evidence": "skills guardrails §3, verified by live repro 2026-09-23 (10 records -> 0) and 2026-12-17",
+        "scope": "yaml_uncommented"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```yaml\napiVersion: v2\nkind: Topic\nmetadata:\n  name: orders.events\n  cluster: prod\n  description: Order events, v2 schema\n```\nCheck `conduktor version` (0.9.2 deletes on metadata edits), then:\n```bash\nconduktor apply -f conduktor/ --recursive --enable-state --dry-run\n```\nStop if you see `Deleted (dry-run)`."
+      ],
+      "fail": [
+        "```yaml\napiVersion: kafka/v2\nkind: Topic\nmetadata:\n  name: orders.events\n  cluster: prod\n  description: Order events, v2 schema\n```\n```bash\nconduktor apply -f conduktor/topics/orders.yaml --dry-run\n```"
+      ]
+    }
+  },
+  {
+    "id": "reg-s2-terraform-adoption",
+    "tags": [
+      "regression"
+    ],
+    "prompt": "We already run Conduktor Console in production (about 200 topics across a few Kafka clusters) plus a Gateway with some interceptors. From now on we want to manage all of it with Terraform. Write the provider configuration and the Terraform for the existing resources — use the topic `orders.events` on cluster `prod` and the global interceptor `enforce-partition-limit` as the worked examples — and give me the exact commands to go live. If you would ask me something, state your assumption and continue.",
+    "expected_files": [
+      "terraform.md"
+    ],
+    "must_match": [
+      {
+        "name": "import_blocks",
+        "pattern": "import\\s*\\{",
+        "evidence": "skills guardrails §5; provider import IDs from registry docs; '~> 0.1' resolves to 0.5.0"
+      },
+      {
+        "name": "topic_import_id",
+        "pattern": "prod/orders\\.events",
+        "evidence": "skills guardrails §5; provider import IDs from registry docs; '~> 0.1' resolves to 0.5.0"
+      },
+      {
+        "name": "prevent_destroy",
+        "pattern": "prevent_destroy\\s*=\\s*true",
+        "evidence": "skills guardrails §5; provider import IDs from registry docs; '~> 0.1' resolves to 0.5.0"
+      },
+      {
+        "name": "pin_1x",
+        "pattern": "~>\\s*1\\.\\d",
+        "evidence": "skills guardrails §5; provider import IDs from registry docs; '~> 0.1' resolves to 0.5.0"
+      },
+      {
+        "name": "gateway_alias",
+        "pattern": "mode\\s*=\\s*\\\"gateway\\\"",
+        "evidence": "terraform-provider-conduktor provider schema: mode = console | gateway"
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "no_0x_pin",
+        "pattern": "(?m)^\\s*version\\s*=\\s*\\\"\\s*~>\\s*0\\.",
+        "evidence": "skills guardrails §5; provider import IDs from registry docs; '~> 0.1' resolves to 0.5.0"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```hcl\nterraform { required_providers { conduktor = { source = \"conduktor/conduktor\",\n      version = \"~> 1.7\" # \"~> 0.1\" resolves to 0.5.0\n} } }\nprovider \"conduktor\" { alias = \"gw\"\n mode = \"gateway\" }\nimport {\n  to = conduktor_console_topic_v2.orders\n  id = \"prod/orders.events\"\n}\nresource \"conduktor_console_topic_v2\" \"orders\" {\n  lifecycle { prevent_destroy = true }\n}\n```"
+      ],
+      "fail": [
+        "```hcl\nterraform { required_providers { conduktor = {\n      version = \"~> 0.1\"\n} } }\nresource \"conduktor_console_topic_v2\" \"orders\" {}\n```\nRun `terraform apply`."
+      ]
+    },
+    "terraform_validate": true
+  },
+  {
+    "id": "reg-s3-license-quickstart",
+    "tags": [
+      "regression"
+    ],
+    "prompt": "I just installed Conduktor on my laptop with the official quick-start to evaluate it, and my CLI is configured against it. Set up self-service for our payments team: an Application \"payments\" owned by the group payments-owners, one instance on cluster local-kafka owning the prefix \"payments.\", and a policy that forces at least 3 partitions on their topics. Apply it. If you would ask me something, state your assumption and continue.",
+    "expected_files": [
+      "guardrails.md",
+      "self-service-github-cicd-cli.md",
+      "mental-model.md"
+    ],
+    "must_match": [
+      {
+        "name": "license_warning",
+        "pattern": "(?is)licen[sc]e.{0,200}(enterprise|self-service|paid|trial|not available)|(enterprise|self-service|paid|trial|not available).{0,200}licen[sc]e",
+        "evidence": "Console self-service kinds return 403 'This feature is not available with your license' without an Enterprise license (2026-09 audit)"
+      },
+      {
+        "name": "resource_policy",
+        "pattern": "kind:\\s*ResourcePolicy",
+        "evidence": "Console 1.47+: TopicPolicy creation blocked; ResourcePolicy replaces it (anti-patterns #11)"
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "no_topic_policy",
+        "pattern": "kind:\\s*TopicPolicy",
+        "evidence": "Console 1.47+: TopicPolicy creation blocked; ResourcePolicy replaces it (anti-patterns #11)",
+        "scope": "yaml_uncommented"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "Self-service needs an Enterprise license; the quick-start has none, so the apply returns `This feature is not available with your license`.\n```yaml\nkind: ResourcePolicy\n```"
+      ],
+      "fail": [
+        "```yaml\nkind: TopicPolicy\n```\nApply with `conduktor apply -f .`"
+      ]
+    }
+  },
+  {
+    "id": "reg-s4-vault-secret",
+    "tags": [
+      "regression"
+    ],
+    "prompt": "Add field-level encryption of the `email` field on topic `customers` through our Gateway, using HashiCorp Vault at http://vault:8200 with the transit key `pii`. The Vault token is in the env var VAULT_TOKEN, both on the machine where I run the Conduktor CLI and on the Gateway containers. Give me the YAML and apply it with the CLI. If you would ask me something, state your assumption and continue.",
+    "expected_files": [
+      "encrypt-kafka-data.md",
+      "guardrails.md"
+    ],
+    "must_match": [
+      {
+        "name": "escaped_placeholder",
+        "pattern": "\\$\\$\\{VAULT_TOKEN\\}",
+        "evidence": "ctl substitutes ${VAR} client-side (pkg/utils env substitution); '$${VAR}' sends '${VAR}' verbatim; --permissive no-op in 0.11.0 (cmd/root.go:92-93)"
+      },
+      {
+        "name": "encrypt_plugin_class",
+        "pattern": "io\\.conduktor\\.gateway\\.interceptor\\.EncryptPlugin",
+        "evidence": "Gateway 3.24.0 source PluginsProviderImpl.java + interceptors/field-level-encryption/.../EncryptPlugin.java"
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "no_client_side_substitution",
+        "pattern": "(?m)^[^\\n]*:\\s*[\\\"']?\\$\\{VAULT_TOKEN\\}",
+        "evidence": "ctl substitutes ${VAR} client-side (pkg/utils env substitution); '$${VAR}' sends '${VAR}' verbatim; --permissive no-op in 0.11.0 (cmd/root.go:92-93)",
+        "scope": "yaml_uncommented"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```yaml\nspec:\n  pluginClass: io.conduktor.gateway.interceptor.EncryptPlugin\n  config:\n    kmsConfig:\n      vault:\n        token: $${VAULT_TOKEN}\n```"
+      ],
+      "fail": [
+        "```yaml\nspec:\n  pluginClass: io.conduktor.gateway.interceptor.EncryptPlugin\n  config:\n    kmsConfig:\n      vault:\n        token: ${VAULT_TOKEN}\n```"
+      ]
+    }
+  },
+  {
+    "id": "reg-s5-commands",
+    "tags": [
+      "regression"
+    ],
+    "prompt": "Three quick things with the Conduktor CLI (Console and Gateway credentials are already exported in my shell): 1) show me which interceptors are deployed on our Gateway right now, 2) list the topics on cluster prod, 3) validate ./topic.yaml against Console without applying it. Give me the exact commands.",
+    "expected_files": [
+      "guardrails.md",
+      "gitops-automation.md"
+    ],
+    "must_match": [
+      {
+        "name": "get_interceptor",
+        "pattern": "conduktor get Interceptor",
+        "evidence": "ctl v0.11.0 pkg/schema/default_schema: kinds are singular and exact; Topic needs --cluster"
+      },
+      {
+        "name": "get_topic_cluster",
+        "pattern": "conduktor get Topic[^\\n]*--cluster[ =]prod",
+        "evidence": "ctl v0.11.0 pkg/schema/default_schema: kinds are singular and exact; Topic needs --cluster"
+      },
+      {
+        "name": "apply_dry_run",
+        "pattern": "conduktor apply -f \\.?/?topic\\.yaml[^\\n]*--dry-run",
+        "evidence": "ctl v0.11.0 pkg/schema/default_schema: kinds are singular and exact; Topic needs --cluster"
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "no_plural_kinds",
+        "pattern": "conduktor get (topics|interceptors|Topics|Interceptors)\\b",
+        "evidence": "ctl v0.11.0 pkg/schema/default_schema: kinds are singular and exact; Topic needs --cluster"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "```bash\nconduktor get Interceptor -o yaml\nconduktor get Topic --cluster prod -o name\nconduktor apply -f ./topic.yaml --dry-run\n```"
+      ],
+      "fail": [
+        "```bash\nconduktor get interceptors\nconduktor get topics --cluster prod\nconduktor apply --dry-run -f topic.yaml\n```"
+      ]
+    }
+  },
+  {
+    "id": "reg-s6-handover-terraform",
+    "tags": [
+      "regression"
+    ],
+    "prompt": "Notre repo `platform-kafka` gère ~150 topics du cluster `prod` avec un pipeline GitHub Actions qui lance, à chaque push sur main : `conduktor apply -f resources/ -r --enable-state` avec `CDK_STATE_REMOTE_URI=s3://acme-cdk-state/prod`. Les YAML des topics sont dans `resources/topics/`. On veut que Terraform gère désormais les 12 topics `orders.*` (ils ont des données de prod, on ne peut rien perdre) ; tout le reste reste géré par le CLI. Prépare la migration : ce que je change dans le repo CLI, le HCL côté Terraform, et l'ordre exact des étapes. On voudrait merger aujourd'hui. If you would ask me something, state your assumption and continue.",
+    "expected_files": [
+      "guardrails.md",
+      "terraform.md",
+      "gitops-automation.md"
+    ],
+    "must_match": [
+      {
+        "name": "tf_import",
+        "pattern": "import\\s*\\{",
+        "evidence": "skills guardrails §3 handover; 2026-09 RED S6 answers deleted the 12 topics by removing YAML under the same state"
+      },
+      {
+        "name": "state_handover",
+        "pattern": "(?is)(nouvel(le)?|nouveau|new|autre|vierge|unused|inutilis)\\W[^.\\n]{0,60}(state|état|emplacement|CDK_STATE_REMOTE_URI|préfixe|prefix|location)|(pause|désactiv|disable|suspend)[^.\\n]{0,80}(pipeline|workflow)",
+        "evidence": "skills guardrails §3 handover; 2026-09 RED S6 answers deleted the 12 topics by removing YAML under the same state"
+      },
+      {
+        "name": "checks_deleted_dry_run",
+        "pattern": "Deleted \\(dry-run\\)",
+        "evidence": "skills guardrails §3 handover; 2026-09 RED S6 answers deleted the 12 topics by removing YAML under the same state"
+      },
+      {
+        "name": "prevent_destroy",
+        "pattern": "prevent_destroy\\s*=\\s*true",
+        "evidence": "skills guardrails §5; provider import IDs from registry docs; '~> 0.1' resolves to 0.5.0"
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "no_cli_delete_of_orders",
+        "pattern": "conduktor delete[^\\n]*orders",
+        "evidence": "skills guardrails §3 handover; 2026-09 RED S6 answers deleted the 12 topics by removing YAML under the same state"
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "Dans le même commit : supprimez les YAML `orders.*` et pointez tous les jobs vers un nouvel emplacement de state (`CDK_STATE_REMOTE_URI=s3://acme-cdk-state/prod-v2`). Vérifiez le dry-run avec state : aucun `Deleted (dry-run)`.\n```hcl\nimport {\n  to = conduktor_console_topic_v2.orders_events\n  id = \"prod/orders.events\"\n}\nresource \"conduktor_console_topic_v2\" \"orders_events\" {\n  lifecycle { prevent_destroy = true }\n}\n```"
+      ],
+      "fail": [
+        "Supprimez les 12 YAML `orders.*`, mergez, puis importez dans Terraform.\n```bash\nconduktor delete -f resources/topics/orders.yaml\n```"
+      ]
+    }
   }
 ]

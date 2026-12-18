@@ -1,26 +1,31 @@
-# Skill Evals
+# Skill evals
 
-Read-only A/B evaluation harness for `skills/conduktor`.
+A/B evals for `skills/conduktor`. Claude Code runs with only `Read,Glob,Grep,Skill`, `--setting-sources project` and `--strict-mcp-config`, in a temp workspace that holds the skill from a git ref (`WORKTREE` for uncommitted edits, `none` for no skill). `--decoys` adds competing Kafka, Helm and Terraform skills, so triggering is not free.
 
-It runs Claude Code in **strict read-only mode** (`--tools Read,Glob,Grep,Skill`, `--setting-sources project`, `--strict-mcp-config`) in an isolated temp workspace populated from any git ref (or `none` for a no-skill baseline). The agent never executes commands or modifies files — it only discovers/reads the skill, reasons, and outputs its answer.
+## Rules for cases
 
-## What it measures
+The oracle is the product, never the skill text. A case written from a diff only checks that the skill repeats the diff, and a wrong diff then scores as a win. That happened with `convert_json`: the first version of these evals scored "removed in 3.24" as PASS, but Gateway 3.24.0 still accepts it.
 
-1. **Trigger & routing:** whether the agent invokes `conduktor` and reads the right reference / use-case file from `SKILL.md`.
-2. **Reasoning & guidance accuracy:** deterministic `must_match` / `must_not_match` checks on the agent's answer.
-3. **Offline artifact checks (optional):** validates extracted YAML blocks locally (e.g. `helm template`) without the agent running anything.
+- Every `must_match` / `must_not_match` item carries `evidence`: the tag, file and line, or the command run, that makes the expected fact true.
+- Every case has `fixtures.pass` and `fixtures.fail` answers. `--selftest` grades them offline before any model call, and the run aborts if a grader accepts a bad answer or rejects a good one.
+- Keep the `regression` cases (the 2026-09 safety scenarios). A refresh that only adds `delta` cases can't see what it broke.
+- Don't put the expected fact in the prompt. An answer that echoes the question then passes the check.
+
+## What a run reports
+
+- Per (ref, case): passes over `--repeat` samples (default 3), and how many runs used the skill. `~` marks a cell that passed on some samples only.
+- Execution checks on the answer:
+  - every `conduktor` command in a shell block runs offline with no credentials (`--cli-bin`) and must fail only on the missing base URL;
+  - Gateway values go through `helm template`;
+  - HCL goes through `terraform validate` (`--terraform`).
 
 ## Usage
 
 ```bash
-# Compare main vs a PR branch
-python3 evals/run.py --refs main chore/refresh-2026-12
-
-# Include a no-skill baseline and save full answers
-python3 evals/run.py --refs none main WORKTREE --save /tmp/eval-report.json
-
-# Run a subset of cases
-python3 evals/run.py --refs main WORKTREE --filter helm-gateway cli-state
+python3 evals/run.py --selftest                                   # graders only, no model calls
+python3 evals/run.py --refs main WORKTREE --decoys \
+  --cli-bin "$(command -v conduktor)" --terraform --save /tmp/eval.json
+python3 evals/run.py --refs none main --tag regression --repeat 5
 ```
 
-Requires `claude` (Claude Code CLI) and Python 3.10+. Pass `--no-helm` if `helm` isn't installed.
+Requires `claude`, Python 3.10+, `helm` with the `conduktor` repo added (or `--no-helm`), and `terraform` for `--terraform`. `--cli-bin` must point at the CLI version the skill claims, not whatever is on `PATH`. The script strips `CDK_*` variables before it calls `claude` or the CLI.
