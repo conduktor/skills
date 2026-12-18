@@ -202,7 +202,7 @@ conduktor apply -f decrypt-interceptor.yaml
 | `topic` | String | `.*` | Regex for topic matching |
 | `schemaRegistryConfig.host` | String | | Required for Avro, JSON Schema and Protobuf (not for schemaless JSON) |
 | `kmsConfig` | Object | | One or multiple KMS connections |
-| `schemaDataMode` | String | `preserve_avro` | `preserve_avro` only (`convert_json` was removed in Gateway 3.24) |
+| `schemaDataMode` | String | `preserve_avro` | `preserve_avro`. `convert_json` is deprecated since 3.21: Gateway 3.24.0 still accepts it with a warning, but its removal is announced, so migrate off it |
 | `compressionType` | Enum | `none` | `none`, `gzip`, `snappy`, `lz4`, `zstd` (full payload only) |
 | `errorPolicy` | String | `fail_on_encrypted` | `fail_on_encrypted` or `skip_already_encrypted` |
 

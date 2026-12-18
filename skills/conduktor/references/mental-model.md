@@ -17,7 +17,7 @@ Console and Gateway are **separate services**. Console can manage Gateway resour
 
 ## 2. Gateway resource model
 
-All Gateway resources: `apiVersion: gateway/v2`. 6 resource kinds, plus `TopicView` (GA in 3.20). Since Gateway 3.24, VirtualCluster, GatewayGroup, AliasTopic, TopicView and GatewayServiceAccount also support `metadata.labels` (during a rolling upgrade, apply labels only once all nodes run 3.24+).
+All Gateway resources: `apiVersion: gateway/v2`. 6 resource kinds, plus `TopicView` (GA in 3.20). Since Gateway 3.24, VirtualCluster, GatewayGroup, AliasTopic, TopicView and GatewayServiceAccount also support `metadata.labels`. Interceptor and ConcentrationRule don't, and reject them. An apply without `labels` removes existing ones. During a rolling upgrade, apply labels only once all nodes run 3.24+.
 
 | Kind | Purpose |
 |---|---|
@@ -109,7 +109,7 @@ Maps a physical topic into a vCluster: `metadata: { name: alias, vCluster: vc }`
 
 ### ConcentrationRule
 
-Routes virtual topic creation into shared physical topics based on `cleanup.policy`. `autoManaged: true` = auto-create physical topics. `offsetCorrectness` was removed in Gateway 3.24 (omit it). Spec changes do NOT affect previously created concentrated topics.
+Routes virtual topic creation into shared physical topics based on `cleanup.policy`. `autoManaged: true` = auto-create physical topics. `offsetCorrectness` was removed in Gateway 3.24: `true` is rejected (400 `offsetCorrectness was removed in v3.24.0…`), `false` is ignored, so omit it. Before upgrading a Gateway that has concentrated topics created with `offsetCorrectness: true`, reset the committed offsets of their consumer groups, or they re-read or skip records. Spec changes do NOT affect previously created concentrated topics.
 
 ```yaml
 apiVersion: gateway/v2
@@ -259,7 +259,7 @@ Legacy constraint-based policy for topics only, replaced by ResourcePolicy. Sinc
 
 ### ApplicationGroup
 
-Console RBAC scoped to an Application. Grants permissions on resources within specific ApplicationInstances. `spec.members` is **required by the API** — set to `[]` when using `externalGroups` for IdP-managed membership. Supports `metadata.labels` (Console 1.50+). With `CDK_APPLICATIONGROUPSTRICTSECURITY=true` (Console 1.49+), `ApplicationInstanceToken` can no longer create/modify `ApplicationGroup`: use an `ApplicationToken` (`conduktor token create application`).
+Console RBAC scoped to an Application. Grants permissions on resources within specific ApplicationInstances. `spec.members` is **required by the API** — set to `[]` when using `externalGroups` for IdP-managed membership. Supports `metadata.labels` (Console 1.50+). With `CDK_APPLICATIONGROUPSTRICTSECURITY=true` (Console 1.49+, off by default), an `ApplicationInstanceToken` can no longer create, modify or delete any `ApplicationGroup`, its own instance included (403): use an `ApplicationToken` (`conduktor token create application --application <app> <token-name>`).
 
 ```yaml
 apiVersion: self-serve/v1
@@ -287,7 +287,7 @@ spec:
 
 ### ApplicationInstancePermission
 
-Cross-team topic sharing. `spec` is **immutable** (delete and re-create to modify). `grantedTo` must be on same cluster. Console 1.50+ rejects exact duplicate permissions (`Access already granted`), while re-applying an existing resource by name remains idempotent.
+Cross-team topic sharing. `spec` is **immutable** (delete and re-create to modify). `grantedTo` must be on same cluster. Console 1.50+ refuses a new permission whose spec duplicates another one under a different name (400 `Access Already Granted`). Re-applying the same name and spec is idempotent; the same name with a different spec gets 400 `Field spec is immutable`.
 
 ```yaml
 apiVersion: self-serve/v1

@@ -306,7 +306,7 @@ Other import IDs are listed in each resource's Import section in the registry do
 As of provider 1.7.0 (there are no data sources):
 - **Console (18):** `console_user_v2`, `console_group_v2`, `console_kafka_cluster_v2` (supports `client_metrics_collectors` in 1.6+), `console_kafka_connect_v2`, `console_topic_v2`, `console_topic_template_v2` (1.6+), `console_kafka_subject_v2`, `console_ksqldb_cluster_v2`, `console_connector_v2`, `console_connector_template_v2` (1.6+), `console_service_account_v1` (Kafka ACLs of a principal on a cluster), `console_partner_zone_v2`, `console_resource_policy_v1`, `console_application_v1`, `console_application_instance_v1`, `console_application_group_v1`, `console_application_instance_permission_v1`, `console_topic_policy_v1` (creation blocked since Console 1.47; plan fails on Console > 1.46.2).
 - **Gateway (6):** `gateway_virtual_cluster_v2`, `gateway_interceptor_v2`, `gateway_service_account_v2`, `gateway_token_v2`, `gateway_group_v2` (1.6+), `gateway_alias_topic_v2` (1.7+).
-- **Generic (1):** `conduktor_generic`, experimental and Console-only. It covers the kinds known to the embedded CLI catalog.
+- **Generic (1):** `conduktor_generic`, experimental and Console-only. It covers the kinds known to its embedded CLI catalog (ctl 0.6.3 in provider 1.7.0): not Integration, GlueSchema, ChargebackCost, ChargebackLabel, ConfluentOrganization or the template kinds (use `console_topic_template_v2` / `console_connector_template_v2`).
 
 All names take the `conduktor_` prefix. The self-service resources fail without an Enterprise Console license.
 

@@ -145,7 +145,7 @@ Since 3.20, networking is configured per listener with `GATEWAY_LISTENER_<NAME>_
 | `GATEWAY_ADMIN_API_USERS` | Admin API users, default `[{username: admin, password: conduktor, admin: true}]`: change it |
 | `GATEWAY_SECURED_METRICS` | Require auth on `/metrics` (default `true`); the admin API is always authenticated |
 
-`GATEWAY_PORT_START`, `GATEWAY_PORT_COUNT`, `GATEWAY_ADVERTISED_HOST`, `GATEWAY_ROUTING_MECHANISM`, `GATEWAY_SECURITY_PROTOCOL`, `GATEWAY_ADVERTISED_SNI_PORT` and `GATEWAY_ADVERTISED_HOST_PREFIX` were **removed in Gateway 3.23**: setting any of them stops startup with exit 255 (`The following environment variables are no longer supported`). If you set `GATEWAY_NETWORK_MAX_CONNECTIONS`, note that Gateway 3.24+ defaults `GATEWAY_NETWORK_OVERLOAD_PROTECTION_MODE` to `DRY_RUN` (report-only); set `ENFORCE` to reject excess connections.
+Gateway 3.23 **removed** the legacy network variables `GATEWAY_PORT_START`, `GATEWAY_PORT_COUNT`, `GATEWAY_BIND_HOST`, `GATEWAY_HOST`, `GATEWAY_ADVERTISED_HOST`, `GATEWAY_ADVERTISED_SNI_PORT`, `GATEWAY_ADVERTISED_HOST_PREFIX`, `GATEWAY_ROUTING_MECHANISM`, `GATEWAY_SECURITY_PROTOCOL`, `GATEWAY_SSL_CLIENT_AUTH`, `GATEWAY_SNI_HOST_SEPARATOR` and `GATEWAY_TENANT_IN_HOSTNAME`: if any is set, Gateway exits 255 and lists them (`The following environment variables are no longer supported: …`). If you set `GATEWAY_NETWORK_MAX_CONNECTIONS`, note that Gateway 3.24+ defaults `GATEWAY_NETWORK_OVERLOAD_PROTECTION_MODE` to `DRY_RUN` (report-only); set `ENFORCE` to reject excess connections. Values are case-sensitive: `enforce` exits 255.
 
 Kafka authentication (when Kafka requires auth):
 
@@ -221,7 +221,7 @@ helm install console conduktor/console \
 
 `config.database.name` is mandatory: without it the pod crash-loops on `Missing mandatory database name.` Pin the chart with `--version`; a chart release can lag the latest Console patch.
 
-**Gateway chart** (`conduktor-gateway` 3.26+ / Gateway 3.24+ generates listeners from `gateway.listeners` and enforces that `aclEnabled: "true"` has at least one authenticating listener):
+**Gateway chart** (generates the listener variables from `gateway.listeners` and refuses `aclEnabled: "true"` without an authenticating listener; with a 3.23+ image, chart 3.25+ also refuses legacy network settings):
 ```bash
 helm install gateway conduktor/conduktor-gateway -f values.yaml
 ```
@@ -233,13 +233,13 @@ gateway:
   aclEnabled: "true"             # requires SASL or mTLS listener; set "false" for dev PLAINTEXT
   env:
     KAFKA_BOOTSTRAP_SERVERS: "kafka1:9092,kafka2:9092"   # string values only
-  # kafka: { brokerIds: ["0-2"] } # required when any listener uses routing: sni
+  # kafka: { brokerIds: ["0-2"] } # required when listeners.internal uses routing: sni
   listeners:
     internal: { securityProtocol: SASL_PLAINTEXT, routing: port, ports: ["9092-9098"] }
-    # external: { enable: true, securityProtocol: SASL_SSL, routing: sni, ports: ["9092"], advertisedHostPattern: "broker-{{nodeId}}.kafka.example.com" }
+    # external: { enable: true, securityProtocol: SASL_SSL, routing: sni, ports: ["9443"], advertisedHost: "kafka.example.com", advertisedHostPattern: "broker-{{nodeId}}.kafka.example.com" }   # also needs top-level tls: { enable: true, keystore: { secretRef: <secret> } }
 ```
 
-Never put legacy network variables (`GATEWAY_PORT_START`, `GATEWAY_ADVERTISED_HOST`…) in `gateway.env` or use legacy `gateway.portRange` / `gateway.preview.listeners: false`: Gateway 3.23+ refuses to start. Full chart reference: `https://github.com/conduktor/conduktor-public-charts`.
+Never put legacy network variables (`GATEWAY_PORT_START`, `GATEWAY_ADVERTISED_HOST`…) in `gateway.env` or use legacy `gateway.portRange.enable: true` / `gateway.preview.listeners: false`: with a 3.23+ image, chart 3.25+ fails at `helm install` (`no longer supports the legacy network configuration`), and Gateway itself exits 255. Full chart reference: `https://github.com/conduktor/conduktor-public-charts`.
 
 You must provide your own PostgreSQL for Console. Conduktor does not ship a database dependency in the Helm chart.
 
@@ -355,7 +355,7 @@ Callback URL: `http(s)://<console-host>:<port>/oauth/callback/<config-name>`
 | PostgreSQL not ready when Console starts | Console exits. Use `depends_on: {postgresql: {condition: service_healthy}}` with a `pg_isready` healthcheck, plus `restart` |
 | No `GATEWAY_LICENSE_KEY` | Gateway 3.18+ exits 98 (`No license found!`) |
 | Legacy network vars (`GATEWAY_PORT_START`…), including in Helm `gateway.env` or `gateway.portRange` | Removed in Gateway 3.23 (exit 255). Use `GATEWAY_LISTENER_<NAME>_*` / `gateway.listeners` only |
-| Helm `gateway.aclEnabled: "true"` with only `PLAINTEXT` listeners | Chart 3.26+ fails validation (`no listener supports authentication`). Use `SASL_PLAINTEXT`/`SASL_SSL`/`SSL` or set `aclEnabled: "false"` in dev |
+| Helm `gateway.aclEnabled: "true"` with only `PLAINTEXT` listeners | The chart fails validation (`gateway.aclEnabled is true but no listener supports authentication`), and has since multi-listener chart 3.21. Use `SASL_PLAINTEXT`/`SASL_SSL`, `SSL` with `sslClientAuth: REQUIRE`, or `aclEnabled: "false"` in dev |
 | Default Gateway admin credentials | `GATEWAY_ADMIN_API_USERS` defaults to `admin/conduktor`; change it before exposing Gateway |
 | Advertised host not reachable by clients | Set `GATEWAY_LISTENER_<NAME>_ADVERTISED_HOST` (Helm: `advertisedHost`) to the name clients resolve |
 | Port routing with non-sequential broker IDs | IDs 100/200/300 need ports for the whole 100–300 range from `GATEWAY_MIN_BROKERID`; use SNI routing |

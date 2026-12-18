@@ -100,7 +100,7 @@ Do not assume `dev/stag/prod`. Ask the user what dimensions matter to them. The 
 | **ApplicationToken** | One Application (Console 1.49+, CLI 0.10+: `token create application`, revocable via `token revoke`) | `apply-app-groups.yml` — one per app |
 | **ApplicationInstanceToken** | Issued for one ApplicationInstance | `apply-apps.yml` — one per app/instance |
 
-**Do not use AdminTokens for application workflows.** Enable `CDK_APPLICATIONGROUPSTRICTSECURITY=true` (`application_group_strict_security: true`, Console 1.49+) so an `ApplicationInstanceToken` (e.g. dev) cannot create or modify `ApplicationGroup` across other instances — only an `ApplicationToken` (or `AdminToken`) can.
+**Do not use AdminTokens for application workflows.** An `ApplicationGroup` grants permissions on any instance of its application, so manage it with an `ApplicationToken`, not an instance token. Then enable `CDK_APPLICATIONGROUPSTRICTSECURITY=true` (`application_group_strict_security: true`, Console 1.49+, off by default): `ApplicationInstanceToken`s can no longer write any `ApplicationGroup`, their own instance included (403). Move every group to `apply-app-groups.yml` before turning it on.
 
 ## GitHub Environments
 
@@ -163,15 +163,16 @@ The four workflows in the template repo handle the four scopes:
 - **`apply-apps.yml`** — triggered by changes under `applications/<app>/<instance>/`. Detects the changed app/instance from the diff, selects the matching `<app>-<instance>` GitHub Environment for a scoped ApplicationInstanceToken. Changes must be scoped to a single app/instance per PR.
 - **`apply-app-groups.yml`** — triggered by changes to `applications/<app>/application-groups.yml`. Uses the `<app>` GitHub Environment with an `ApplicationToken`. Changes must be scoped to a single application per PR.
 
-**On pull request:** each workflow runs `conduktor apply -f <folder> -r --dry-run` against the live Console instance. Policy violations surface here before merge.
+**On pull request:** each workflow runs the same `conduktor apply … --enable-state --dry-run` as on push, against the live Console and the same state. Policy violations and `Deleted (dry-run)` lines surface here before merge.
 
-**On push to main:** the workflow applies resources with `--enable-state`. Resources removed from YAML are deleted from Conduktor on the next apply. With CLI `0.9.3+`, deleting an entire instance folder or `application-groups.yml` also cleans up everything its state tracks (merge that **before** deleting the ApplicationInstance or Application, which revokes its API keys). On CLI `≤ 0.9.2`, metadata or `apiVersion` edits also trigger delete + recreate. Always review PR dry-runs for `Deleted (dry-run)` lines ([guardrails](../../references/guardrails.md) §3).
+**On push to main:** the workflow applies resources with `--enable-state`. Resources removed from YAML are deleted from Conduktor on the next apply. Deleting an instance folder or an `application-groups.yml` deletes everything its state tracks: the workflows swap the missing path for an empty directory, and CLI `0.9.3+` treats that as "delete all". Merge that **before** deleting the ApplicationInstance or Application, which revokes its API keys. Detection allows one target per PR, so decommission an application one instance at a time, plus its groups file. On CLI `≤ 0.9.2`, metadata or `apiVersion` edits also trigger delete + recreate. Always review PR dry-runs for `Deleted (dry-run)` lines ([guardrails](../../references/guardrails.md) §3).
 
 The exact YAML lives in the template — do not duplicate it in this skill or in a generated repo. If a customer needs a workflow tweak (e.g., self-hosted runner labels, additional pre-apply steps), edit the file from the template, do not regenerate from scratch.
 
 Operational notes after cloning:
 - **Protect `.github/**/*` with a push ruleset:** PR runs execute workflow files from the PR's own branch with the named environment's secrets. Branch protection and CODEOWNERS only gate merges, not PR runs — restrict pushes to `.github/**/*` to the platform team.
 - **First apply:** clusters reference policies through `policiesRef`, so the policies must exist before the clusters are applied.
+- **Migrating from per-instance `application-groups.yml`:** the instance states still track those groups, so the PR that moves them to `applications/<app>/application-groups.yml` can delete them. Dry-run each affected instance with its state and stop on `Deleted (dry-run)` for an `ApplicationGroup`.
 
 ## Policy violations and exceptions
 
@@ -218,7 +219,7 @@ Before any application can be onboarded, the platform team sets up shared infras
 
 1. Create `platform/applications/<app>/application.yml` (Application with `spec.owner` → Console Group)
 2. Create `platform/applications/<app>/<instance>.yml` per instance (ApplicationInstance with cluster, serviceAccount, policyRef, resources)
-3. Create an IAM role per app/instance scoped to its state prefix (e.g. `s3://conduktor-state/<app>/<instance>/`), with OIDC trust pinned to the GitHub Environment
+3. Create an IAM role per app/instance scoped to its state prefix (e.g. `s3://conduktor-state/<app>/<instance>/`), plus one for the `<app>` environment (`s3://conduktor-state/<app>/application-groups/`), with OIDC trust pinned to the GitHub Environment
 4. Create GitHub Environments: `<app>` (with `CDK_API_KEY` = ApplicationToken) and `<app>-<instance>` (with `CDK_API_KEY` = ApplicationInstanceToken), each with `CDK_BASE_URL`, `CDK_STATE_REMOTE_URI`, and `AWS_ROLE_ARN`
 5. Add CODEOWNERS entry: `/applications/<app>/  @org/<app>-team @org/platform-team`
 6. Grant the team repo write access

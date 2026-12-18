@@ -195,10 +195,10 @@ spec:
 - `spec.physicalTopics.delete` is mandatory. `compact` and `deleteCompact` are optional.
 - Each physical topic must have the matching `cleanup.policy`.
 - `autoManaged: true` auto-creates/extends physical topics.
-- `offsetCorrectness` was removed in Gateway 3.24 (omit it).
+- `offsetCorrectness` was removed in Gateway 3.24: `true` is rejected (400), `false` is ignored, so omit it. Before upgrading, reset the committed offsets of consumer groups on concentrated topics created with `offsetCorrectness: true`, or they re-read or skip records.
 - Changing a ConcentrationRule does not affect previously created concentrated topics.
 - A topic creation fails if its `cleanup.policy` has no matching physical topic configured.
-- Since Gateway 3.24, VirtualCluster, GatewayGroup, AliasTopic, TopicView and GatewayServiceAccount support `metadata.labels` (during a rolling upgrade, apply labels only once all nodes run 3.24+).
+- ConcentrationRule takes no `metadata.labels`. Since Gateway 3.24, VirtualCluster, GatewayGroup, AliasTopic, TopicView and GatewayServiceAccount do (apply them only once all nodes run 3.24+).
 
 ## ACL management
 

@@ -29,7 +29,7 @@ Docker (pin the tag):
 docker pull conduktor/conduktor-ctl:v0.11.0
 ```
 
-From source (Go 1.25+):
+From source (Go 1.26+):
 
 ```bash
 make build # produces ./conduktor
@@ -146,7 +146,7 @@ conduktor delete -f ./configs -r --dry-run
 | `login` | Print a JWT from `CDK_USER`/`CDK_PASSWORD`; not a credential check | `conduktor login` |
 | `token` | Create/list/delete admin, application (`--expires-at`, `revoke` in 0.10+) and application-instance tokens | `conduktor token create application --application payments ci-groups` |
 | `consume` / `produce` | Beta (CLI 0.11+, Console 1.50+): read/write topic records through Console's Records API | `conduktor consume orders --cluster prod --last 10` |
-| `sql` | Query indexed topics via SQL (Kafka SQL deprecated in Console 1.50, removal planned in 1.51) | `conduktor sql "SELECT * FROM t LIMIT 10"` |
+| `sql` | Query indexed topics via SQL (Kafka SQL deprecated since Console 1.48, to be removed by 1.51) | `conduktor sql "SELECT * FROM t LIMIT 10"` |
 
 Global flags on every command: `-v` (debug), `-vv` (trace). `--permissive` still has no effect in 0.11.0.
 
@@ -208,7 +208,7 @@ Or set `CDK_STATE_REMOTE_URI` globally. Authentication uses standard provider me
 When state is enabled, `apply` compares the resource list in the YAML files against the stored state. Resources present in state but absent from files are treated as orphans and deleted automatically, before anything is applied. This is how the CLI achieves declarative convergence.
 
 Three consequences that delete data:
-- **Empty folder (`0.9.3+`) / metadata edits (`≤ 0.9.2`):** since CLI `0.9.3`, state matches by `kind`, `name` and parents (so metadata/description/label edits update in place), **but applying an empty folder now deletes every resource tracked by that state**. On CLI `≤ 0.9.2`, editing metadata or rewriting `apiVersion` still deletes and recreates topics empty. Always dry-run with the same state first and stop on `Deleted (dry-run)` ([guardrails](../../references/guardrails.md) §3).
+- **Empty folder (`0.9.3+`) / metadata edits (`≤ 0.9.2`):** since CLI `0.9.3`, state matches by `kind`, `name` and parents (so metadata/description/label edits update in place), **but an apply whose paths load zero YAML resources (empty or README-only folder, comment-only files, nested files without `-r`) deletes every resource tracked by that state**. A `-f` path that doesn't exist fails instead. On CLI `≤ 0.9.2`, editing metadata or rewriting `apiVersion` still deletes and recreates topics empty. Always dry-run with the same state first and stop on `Deleted (dry-run)` ([guardrails](../../references/guardrails.md) §3).
 - The state covers everything applied through its location. Applying only some of the files against a shared state deletes the others. Use one state location per complete resource set.
 - Deleting a YAML file deletes its resources on the next run, even when you only meant to hand them over to Terraform or the UI. See [guardrails](../../references/guardrails.md) §3 for a safe handover.
 
@@ -285,7 +285,7 @@ The PR job needs the same bucket credentials as the apply job. Without them, the
 | Mistake | Fix |
 |---------|-----|
 | Forgetting `--enable-state` -- orphans never cleaned | Set `CDK_STATE_ENABLED=true` globally in CI env |
-| Applying an empty folder with `--enable-state` (0.9.3+), or editing metadata/`apiVersion` on CLI ≤ 0.9.2 | Deletes tracked resources (topics lose data). Dry-run with state and stop on `Deleted (dry-run)` |
+| Applying paths that load zero resources with `--enable-state` (0.9.3+), or editing metadata/`apiVersion` on CLI ≤ 0.9.2 | Deletes tracked resources (topics lose data). Dry-run with state and stop on `Deleted (dry-run)` |
 | Deleting YAML to hand resources over to Terraform or the UI | The next stateful apply deletes them. Switch to a new state location in the same commit, or edit the state with the pipeline paused ([guardrails](../../references/guardrails.md) §3) |
 | Several jobs applying different file sets against one state location | Each run deletes what the other applied. Use one state location per complete resource set; serializing jobs doesn't help |
 | Using `--state-file` in CI instead of remote backend | Use `--state-remote-uri`; local files are lost between runs |

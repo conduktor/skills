@@ -121,7 +121,7 @@ To inspect records or produce test data from the terminal without writing client
 # Read the 10 newest records (add -J for JSON lines, --from 1h, --all, -K ' => ')
 conduktor consume click.screen-events --cluster prod --last 10
 
-# Dry-run validate, then produce JSON lines (Console serializes using the subject's latest schema)
+# Dry-run validate, then produce JSON lines (without an explicit type, Console uses the latest schema of the topic's subject when one exists)
 echo '{"event":"click","id":1}' | conduktor produce click.screen-events --cluster prod -k k1 --dry-run
 echo '{"event":"click","id":1}' | conduktor produce click.screen-events --cluster prod -k k1 -T
 ```
