@@ -59,7 +59,7 @@ Run this every 2–3 product releases (diffing from the baseline in `skills/cond
    - **P1 (when it changes a workflow):** new CLI commands, new Terraform resources, Helm value changes, template layout/workflow updates
    - **P2 (only once GA/stable):** new platform capabilities with a clear CLI/YAML/IaC workflow
    - **Skip:** pure UI additions, CVE/dependency bumps, unstable preview flags that don't affect defaults
-3. **Verify by execution** (CLI offline check, Gateway `docker run` exit 98 check, `helm template`, Terraform source/registry) and update the baseline in `SKILL.md` and `references/guardrails.md`.
+3. **Verify by execution** (CLI offline check, Gateway `docker run` exit 98 check, `helm template`, Terraform source/registry) and update the baseline in `SKILL.md`, `references/guardrails.md` and the README "verified" badge.
 4. **Eval against `main`** ([evals/README.md](evals/README.md)): take each new case's expected facts from the product (tag, file and line, or a command you ran), never from your own diff, and give it pass and fail fixtures. Run `--selftest`, then `--refs main WORKTREE --decoys --cli-bin <current CLI> --terraform`, and keep the `regression` cases green.
 
 ## Anti-Patterns to Avoid
