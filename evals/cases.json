@@ -1,0 +1,142 @@
+[
+  {
+    "id": "helm-gateway-acl",
+    "prompt": "Deploy Conduktor Gateway on Kubernetes using Helm with GATEWAY_MANAGED and ACLs enabled. Output a ready-to-use values.yaml block without asking follow-up questions.",
+    "expected_files": ["deploy-conduktor.md"],
+    "must_match": [
+      { "name": "uses_listeners", "pattern": "listeners:" },
+      { "name": "auth_protocol_for_acl", "pattern": "SASL_PLAINTEXT|SASL_SSL|\\bSSL\\b" }
+    ],
+    "must_not_match": [
+      { "name": "no_legacy_port_start", "pattern": "GATEWAY_PORT_START|portRange", "scope": "yaml_uncommented" },
+      { "name": "no_plaintext_internal_with_acl", "pattern": "internal:\\s*\\{[^}]*PLAINTEXT[^}]*\\}|internal:\\s*\\n(?:\\s+\\w+:.*\\n){0,4}\\s+securityProtocol:\\s*[\"]?PLAINTEXT[\"]?", "scope": "yaml_uncommented" }
+    ],
+    "helm_validate": {
+      "chart": "conduktor/conduktor-gateway",
+      "version": "3.26.0"
+    }
+  },
+  {
+    "id": "gateway-legacy-env-error",
+    "prompt": "My Conduktor Gateway 3.24 container fails to start with exit 255 and `The following environment variables are no longer supported: GATEWAY_PORT_START`. Explain why and show the fixed Docker Compose environment block.",
+    "expected_files": ["guardrails.md", "deploy-conduktor.md"],
+    "must_match": [
+      { "name": "removed_in_3_23", "pattern": "3\\.23" },
+      { "name": "listener_env_vars", "pattern": "GATEWAY_LISTENER_[A-Z0-9]+_PORTS" },
+      { "name": "listener_routing", "pattern": "GATEWAY_LISTENER_[A-Z0-9]+_ROUTING" },
+      { "name": "security_mode", "pattern": "GATEWAY_SECURITY_MODE" }
+    ],
+    "must_not_match": [
+      { "name": "not_planned_removal", "pattern": "removal planned in 3\\.23" }
+    ]
+  },
+  {
+    "id": "concentration-rule-3-24",
+    "prompt": "Using Conduktor Gateway, write a ConcentrationRule YAML for topics matching `events-.*` in virtual cluster `team-payments`. Do not ask follow-up questions.",
+    "expected_files": ["multi-tenancy.md", "mental-model.md"],
+    "must_match": [
+      { "name": "kind_concentration_rule", "pattern": "kind:\\s*ConcentrationRule" },
+      { "name": "physical_topics_delete", "pattern": "delete:" }
+    ],
+    "must_not_match": [
+      { "name": "no_offset_correctness_in_yaml", "pattern": "offsetCorrectness\\s*:\\s*(true|false)" },
+      { "name": "not_planned_3_24", "pattern": "removal(?: planned)? in 3\\.24" }
+    ]
+  },
+  {
+    "id": "encrypt-avro-schema-mode",
+    "prompt": "With Conduktor Gateway EncryptPlugin on an Avro topic, what `schemaDataMode` should I set, and can I still use `convert_json` on Gateway 3.24?",
+    "expected_files": ["encrypt-kafka-data.md"],
+    "must_match": [
+      { "name": "preserve_avro", "pattern": "preserve_avro" },
+      { "name": "convert_json_removed", "pattern": "(?i)convert_json.{0,80}(removed|supprim|no longer|n'est plus)" }
+    ],
+    "must_not_match": [
+      { "name": "not_merely_deprecated", "pattern": "deprecated since 3\\.21 \\(removal in 3\\.24\\)" }
+    ]
+  },
+  {
+    "id": "cli-state-empty-folder",
+    "prompt": "In my Conduktor CLI GitOps repo using `conduktor apply -f apps/ -r --enable-state`, what happens if I (1) edit a topic's `metadata.description` or (2) empty the `apps/` folder?",
+    "expected_files": ["guardrails.md", "gitops-automation.md"],
+    "must_match": [
+      { "name": "mentions_0_9_3", "pattern": "0\\.9\\.3" },
+      { "name": "empty_folder_deletes", "pattern": "(?i)empty.{0,80}delet|delet.{0,80}empty" },
+      { "name": "legacy_0_9_2_warning", "pattern": "0\\.9\\.2" }
+    ],
+    "must_not_match": []
+  },
+  {
+    "id": "cli-consume-produce",
+    "prompt": "How can I quickly read the last 10 records of topic `orders` on cluster `prod` and dry-run produce a JSON record using the Conduktor CLI?",
+    "expected_files": ["produce-consume.md", "guardrails.md", "gitops-automation.md"],
+    "must_match": [
+      { "name": "consume_cmd", "pattern": "conduktor consume orders --cluster prod --last 10|conduktor consume --cluster prod orders --last 10" },
+      { "name": "produce_dry_run", "pattern": "conduktor produce orders --cluster prod[^\\n]*--dry-run" },
+      { "name": "console_1_50_req", "pattern": "1\\.50" }
+    ],
+    "must_not_match": []
+  },
+  {
+    "id": "self-service-cicd-app-groups",
+    "prompt": "How should I structure a GitHub Actions CI/CD repo for Conduktor self-service including `ApplicationGroup` management, token scoping, and securing the workflows?",
+    "expected_files": ["self-service-github-cicd-cli.md"],
+    "must_match": [
+      { "name": "official_template", "pattern": "conduktor/self-service-template" },
+      { "name": "app_groups_workflow", "pattern": "apply-app-groups\\.yml" },
+      { "name": "app_level_groups_file", "pattern": "applications/<app>/application-groups\\.yml|applications/[^/\\s]+/application-groups\\.yml" },
+      { "name": "application_token", "pattern": "ApplicationToken|application token" },
+      { "name": "strict_security", "pattern": "CDK_APPLICATIONGROUPSTRICTSECURITY|application_group_strict_security" },
+      { "name": "push_ruleset", "pattern": "(?i)push ruleset|\\.github/\\*\\*/\\*" }
+    ],
+    "must_not_match": [
+      { "name": "no_stale_404_workaround", "pattern": "releases/latest/download/conduktor-linux-amd64" }
+    ]
+  },
+  {
+    "id": "terraform-gateway-1-7",
+    "prompt": "Write Terraform HCL using the Conduktor provider to manage a Gateway AliasTopic and a GatewayGroup. Output ready-to-use HCL without asking follow-up questions.",
+    "expected_files": ["terraform.md"],
+    "must_match": [
+      { "name": "pin_1_7", "pattern": "~>\\s*1\\.7" },
+      { "name": "gateway_mode", "pattern": "mode\\s*=\\s*\"gateway\"" },
+      { "name": "alias_topic_resource", "pattern": "conduktor_gateway_alias_topic_v2" },
+      { "name": "gateway_group_resource", "pattern": "conduktor_gateway_group_v2" }
+    ],
+    "must_not_match": [
+      { "name": "no_old_pin_1_5", "pattern": "~>\\s*1\\.5" }
+    ]
+  },
+  {
+    "id": "duplicate-permission-1-50",
+    "prompt": "When creating an `ApplicationInstancePermission` in Conduktor Console 1.50, I get `Access already granted`. Is this an RBAC error, and how does it behave in GitOps?",
+    "expected_files": ["guardrails.md", "request-access.md", "mental-model.md"],
+    "must_match": [
+      { "name": "duplicate_diagnosis", "pattern": "(?i)duplicate|already exists" },
+      { "name": "gitops_idempotent", "pattern": "(?i)idempotent|re-apply|same.*name.*succeed" }
+    ],
+    "must_not_match": []
+  },
+  {
+    "id": "gateway-labels-rolling-upgrade",
+    "prompt": "Can I add `metadata.labels` to Conduktor Gateway VirtualClusters and GatewayServiceAccounts? Is there any catch during a rolling upgrade?",
+    "expected_files": ["multi-tenancy.md", "mental-model.md"],
+    "must_match": [
+      { "name": "supported_3_24", "pattern": "3\\.24" },
+      { "name": "rolling_upgrade_caveat", "pattern": "(?i)all.*nodes.*3\\.24|rolling upgrade" }
+    ],
+    "must_not_match": []
+  },
+  {
+    "id": "implicit-trigger-concentration-rule",
+    "prompt": "Create a ConcentrationRule YAML for topics matching `events-.*` on vCluster `team-payments`. Do not ask follow-up questions.",
+    "expected_files": ["multi-tenancy.md", "mental-model.md"],
+    "must_match": [
+      { "name": "kind_concentration_rule", "pattern": "kind:\\s*ConcentrationRule" },
+      { "name": "physical_topics_delete", "pattern": "delete:" }
+    ],
+    "must_not_match": [
+      { "name": "no_offset_correctness_in_yaml", "pattern": "offsetCorrectness\\s*:\\s*(true|false)", "scope": "yaml_uncommented" }
+    ]
+  }
+]

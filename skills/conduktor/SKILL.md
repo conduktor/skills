@@ -5,7 +5,9 @@ description: >
   and self-service. Covers Console (observe and manage), Gateway (enforce
   and proxy with interceptors), and CLI (operate and automate). Use when
   working with Conduktor configuration, deployment, Kafka data governance,
-  encryption, multi-tenancy, or self-service workflows.
+  encryption, multi-tenancy, self-service workflows, or Conduktor resource
+  kinds (VirtualCluster, ConcentrationRule, Interceptor, AliasTopic,
+  ApplicationInstance, ApplicationGroup, ResourcePolicy, conduktor CLI).
 license: Apache-2.0
 metadata:
   author: conduktor
