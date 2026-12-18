@@ -9,7 +9,7 @@ description: >
 license: Apache-2.0
 metadata:
   author: conduktor
-  version: "1.1"
+  version: "1.2"
 ---
 
 ## Conduktor Platform
@@ -22,7 +22,7 @@ Conduktor is three products that work together around Apache Kafka:
 
 Console and Gateway are separate services. Console can manage Gateway, but they deploy independently.
 
-Version baseline: this skill was written for Console 1.43–1.45, Gateway 3.17 and CLI 0.7. Guardrails and command forms were re-verified on Console 1.47.2, Gateway 3.21.1, CLI 0.9.2 and Terraform provider 1.5.1 (2026-09). For version-sensitive details (env vars, plugin options, features added since), confirm with the docs MCP.
+Version baseline: written for Console 1.43–1.45, Gateway 3.17 and CLI 0.7; re-verified on Console 1.50.0, Gateway 3.24.0, CLI 0.11.0, Helm charts console-1.35.0 / conduktor-gateway-3.26.0 and Terraform provider 1.7.0 (2026-12). For version-sensitive details, confirm with the docs MCP.
 
 ## Always read first
 
@@ -40,7 +40,7 @@ For Conduktor-to-Kafka terminology mapping, see [references/terminology.md](refe
 
 | I want to... | Read |
 |---|---|
-| Deploy Console and Gateway (Docker, Helm, Kubernetes) | [use-cases/platform/deploy-conduktor.md](use-cases/platform/deploy-conduktor.md) |
+| Deploy Console and Gateway (Docker, Helm, Kubernetes; or [Gateway CE](use-cases/platform/gateway-community-edition.md)) | [use-cases/platform/deploy-conduktor.md](use-cases/platform/deploy-conduktor.md) |
 | Encrypt or mask Kafka data (field-level, payload) | [use-cases/platform/encrypt-kafka-data.md](use-cases/platform/encrypt-kafka-data.md) |
 | Enforce data quality rules (CEL, JSON Schema) | [use-cases/platform/enforce-data-quality.md](use-cases/platform/enforce-data-quality.md) |
 | Set up multi-tenancy (virtual clusters, ACLs, service accounts) | [use-cases/platform/multi-tenancy.md](use-cases/platform/multi-tenancy.md) |
@@ -93,5 +93,5 @@ When a user mentions these keywords, load the corresponding file:
 - **Terraform, IaC, HCL, provider** -> `use-cases/platform/terraform.md`
 - **onboard, connect, credentials, getting started, bootstrap** -> `use-cases/app-developer/onboard-to-kafka.md`
 - **create topic, new topic, self-service topic** -> `use-cases/app-developer/create-topic.md`
-- **produce, consume, schema registry, consumer group** -> `use-cases/app-developer/produce-consume.md`
+- **produce, consume, schema registry, consumer group, read records, CLI produce/consume** -> `use-cases/app-developer/produce-consume.md`
 - **access, permission, request, share topic** -> `use-cases/app-developer/request-access.md`

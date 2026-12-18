@@ -136,4 +136,5 @@ The permission `spec.resource.name` must be a sub-resource of the owning Applica
 | Confusing ownership vs permission | Creating an ApplicationInstance resource for a prefix you don't own | Use `ApplicationInstancePermission` for cross-team access, not `ApplicationInstance.spec.resources` |
 | Using AppToken from the wrong instance | AppToken must belong to the owning application instance, not the requesting one | Generate the AppToken from the owning team's ApplicationInstance |
 | `userPermission` and `serviceAccountPermission` both set to NONE | Rejected (400: they cannot both be NONE) | Set at least one to `READ` or `WRITE` |
+| `Access already granted` (Console 1.50+) | An exact duplicate `ApplicationInstancePermission` already exists | List existing permissions (`conduktor get ApplicationInstancePermission -o yaml`); re-applying the same resource name in GitOps still succeeds |
 | Applying the permission with the requester's token | The owner grants access, not the requester | Send the YAML or PR to the owning team, or use Request Access in the Topic Catalog |

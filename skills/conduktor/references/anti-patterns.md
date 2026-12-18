@@ -158,7 +158,7 @@ spec: ...
 apiVersion: v2          # rewritten to kafka/v2 "to follow best practices"
 kind: Topic
 ```
-**Why:** Only the version number matters: the CLI reads the digit after `v`, and Console ignores the prefix. `v2`, `kafka/v2` and `iam/v2` are the same thing, and `conduktor get` and `conduktor template` print `v2`. But CLI state identifies a resource by its exact `apiVersion` string, so rewriting it on a state-managed Topic deletes and recreates the topic, with all its data. See [guardrails.md](guardrails.md) §3.
+**Why:** Only the version number matters: the CLI reads the digit after `v`, and Console ignores the prefix. `v2`, `kafka/v2` and `iam/v2` are the same thing, and `conduktor get` and `conduktor template` print `v2`. On CLI `≤ 0.9.2`, `--enable-state` identifies a resource by its exact `apiVersion` string, so rewriting it on a state-managed Topic deletes and recreates the topic with total data loss (fixed in CLI `0.9.3+`, which matches by kind, name and parents). Even on newer CLIs there is nothing to gain from rewriting prefixes. See [guardrails.md](guardrails.md) §3.
 **Correct:** Keep the `apiVersion` strings a repo already uses. For new files, any prefix works as long as the number matches the kind (Topic `v2`, ServiceAccount `v1`, DataQualityRule `v1`).
 
 ## 11. Using TopicPolicy instead of ResourcePolicy

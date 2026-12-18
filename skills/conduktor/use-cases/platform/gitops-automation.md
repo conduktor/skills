@@ -21,12 +21,12 @@ Manage Conduktor Console and Gateway resources declaratively using the `condukto
 
 ## Installation
 
-From GitHub releases: <https://github.com/conduktor/ctl/releases>. Assets are archives, e.g. `conduktor-v0.9.2-linux-amd64.tar.gz`, containing a single `conduktor` binary. Homebrew: `brew install conduktor/brew/conduktor-cli`.
+From GitHub releases: <https://github.com/conduktor/ctl/releases>. Assets are archives, e.g. `conduktor-v0.11.0-linux-amd64.tar.gz`, containing a single `conduktor` binary. Homebrew: `brew install conduktor/brew/conduktor-cli`.
 
 Docker (pin the tag):
 
 ```bash
-docker pull conduktor/conduktor-ctl:v0.9.2
+docker pull conduktor/conduktor-ctl:v0.11.0
 ```
 
 From source (Go 1.25+):
@@ -82,7 +82,7 @@ conduktor apply -f resource.yaml
 conduktor apply -f file1.yaml -f file2.yaml
 conduktor apply -f ./configs --recursive
 conduktor apply -f resource.yaml --dry-run
-conduktor apply -f existing.yaml --dry-run --print-diff   # existing resources only
+conduktor apply -f resource.yaml --dry-run --print-diff   # diffs creates too (0.9.3+)
 conduktor apply -f ./configs -r --parallelism 8
 ```
 
@@ -91,7 +91,7 @@ conduktor apply -f ./configs -r --parallelism 8
 | `-f, --file` | File or folder path (required, repeatable). The path must come right after `-f` |
 | `-r, --recursive` | Recurse into subfolders for `.yaml/.yml` files |
 | `--dry-run` | Validate server-side without applying |
-| `--print-diff` | Show diff against the current resource. Errors (`could not find any matching resource`) if it doesn't exist yet, or was created seconds ago |
+| `--print-diff` | Show diff against the current resource (diffs new resources against empty since 0.9.3; errored on creates in ≤ 0.9.2) |
 | `--parallelism` | Parallel operations, 1-100 (default 1) |
 | `--enable-state` | Enable state tracking |
 | `--state-file` | Custom local state file path |
@@ -136,7 +136,7 @@ conduktor delete -f ./configs -r --dry-run
 | `--enable-state` | Enable state tracking |
 | `--state-file` / `--state-remote-uri` | Local or remote state location |
 
-### run, edit, template, login, token, sql
+### run, edit, template, login, token, consume, produce, sql
 
 | Command | Purpose | Example |
 |---------|---------|---------|
@@ -144,10 +144,11 @@ conduktor delete -f ./configs -r --dry-run
 | `edit` | Open resource in `$EDITOR`, apply on save, with no dry-run and no state (interactive: not for agents) | `conduktor edit Topic my-topic --cluster my-cluster` |
 | `template` | Emit a YAML scaffold for a kind. `-e` opens `$EDITOR`, `-a` applies on save: avoid both in agent workflows | `conduktor template Topic -o topic.yaml` |
 | `login` | Print a JWT from `CDK_USER`/`CDK_PASSWORD`; not a credential check | `conduktor login` |
-| `token` | List or create admin and application-instance tokens | `conduktor token create admin ci-bot` |
-| `sql` | Query indexed topics via SQL | `conduktor sql "SELECT * FROM t LIMIT 10"` |
+| `token` | Create/list/delete admin, application (`--expires-at`, `revoke` in 0.10+) and application-instance tokens | `conduktor token create application --application payments ci-groups` |
+| `consume` / `produce` | Beta (CLI 0.11+, Console 1.50+): read/write topic records through Console's Records API | `conduktor consume orders --cluster prod --last 10` |
+| `sql` | Query indexed topics via SQL (Kafka SQL deprecated in Console 1.50, removal planned in 1.51) | `conduktor sql "SELECT * FROM t LIMIT 10"` |
 
-Global flags on every command: `-v` (debug), `-vv` (trace). `--permissive` has no effect in 0.9.2.
+Global flags on every command: `-v` (debug), `-vv` (trace). `--permissive` still has no effect in 0.11.0.
 
 ## Resource YAML format
 
@@ -207,13 +208,13 @@ Or set `CDK_STATE_REMOTE_URI` globally. Authentication uses standard provider me
 When state is enabled, `apply` compares the resource list in the YAML files against the stored state. Resources present in state but absent from files are treated as orphans and deleted automatically, before anything is applied. This is how the CLI achieves declarative convergence.
 
 Three consequences that delete data:
-- A resource's identity in state is its exact `apiVersion` string, `kind` and `metadata` (label values excepted). Editing a topic's `description` or `catalogVisibility`, adding a `labels` block, or rewriting `kafka/v2` as `v2` makes the CLI delete the topic, then recreate it empty. The exit code is still 0. Always dry-run with the same state first and stop on `Deleted (dry-run)` ([guardrails](../../references/guardrails.md) §3).
+- **Empty folder (`0.9.3+`) / metadata edits (`≤ 0.9.2`):** since CLI `0.9.3`, state matches by `kind`, `name` and parents (so metadata/description/label edits update in place), **but applying an empty folder now deletes every resource tracked by that state**. On CLI `≤ 0.9.2`, editing metadata or rewriting `apiVersion` still deletes and recreates topics empty. Always dry-run with the same state first and stop on `Deleted (dry-run)` ([guardrails](../../references/guardrails.md) §3).
 - The state covers everything applied through its location. Applying only some of the files against a shared state deletes the others. Use one state location per complete resource set.
 - Deleting a YAML file deletes its resources on the next run, even when you only meant to hand them over to Terraform or the UI. See [guardrails](../../references/guardrails.md) §3 for a safe handover.
 
 ## CI/CD patterns
 
-For the full self-service GitHub repo pattern (three-workflow structure, CODEOWNERS, token scoping, ResourcePolicy examples, onboarding checklist), see [self-service-github-cicd-cli.md](self-service-github-cicd-cli.md). The canonical scaffolding lives at [conduktor/self-service-template](https://github.com/conduktor/self-service-template) — start there rather than hand-rolling a repo.
+For the full self-service GitHub repo pattern (four-workflow structure, CODEOWNERS, token scoping, ResourcePolicy examples, onboarding checklist), see [self-service-github-cicd-cli.md](self-service-github-cicd-cli.md). The canonical scaffolding lives at [conduktor/self-service-template](https://github.com/conduktor/self-service-template) — start there rather than hand-rolling a repo.
 
 ### Simple single-workflow example
 
@@ -243,7 +244,7 @@ jobs:
 
       - name: Install CLI
         run: |
-          curl -sfL https://github.com/conduktor/ctl/releases/download/v0.9.2/conduktor-v0.9.2-linux-amd64.tar.gz \
+          curl -sfL https://github.com/conduktor/ctl/releases/download/v0.11.0/conduktor-v0.11.0-linux-amd64.tar.gz \
             | sudo tar xz -C /usr/local/bin conduktor
 
       - name: Apply
@@ -277,14 +278,14 @@ Run on pull requests, with the same state as the main job, so the PR shows what 
     fi
 ```
 
-The PR job needs the same bucket credentials as the apply job. Without them, the CLI either fails to load the state (and `| tee` hides the exit code unless `pipefail` is set) or silently falls back to an empty local state, and the dry-run then shows no deletions. The first `grep` catches both. A dry-run doesn't write the state. `--print-diff` fails for resources that don't exist yet, so keep it out of PR jobs.
+The PR job needs the same bucket credentials as the apply job. Without them, the CLI either fails to load the state (and `| tee` hides the exit code unless `pipefail` is set) or silently falls back to an empty local state, and the dry-run then shows no deletions. The first `grep` catches both. A dry-run doesn't write the state. On CLI `0.9.3+`, `--print-diff` also works on creates (avoid it on `≤ 0.9.2` PR jobs).
 
 ## Common mistakes
 
 | Mistake | Fix |
 |---------|-----|
 | Forgetting `--enable-state` -- orphans never cleaned | Set `CDK_STATE_ENABLED=true` globally in CI env |
-| Editing metadata or `apiVersion` of resources already in state | The CLI deletes and recreates them (topics lose their data). Dry-run with state and stop on `Deleted (dry-run)` |
+| Applying an empty folder with `--enable-state` (0.9.3+), or editing metadata/`apiVersion` on CLI ≤ 0.9.2 | Deletes tracked resources (topics lose data). Dry-run with state and stop on `Deleted (dry-run)` |
 | Deleting YAML to hand resources over to Terraform or the UI | The next stateful apply deletes them. Switch to a new state location in the same commit, or edit the state with the pipeline paused ([guardrails](../../references/guardrails.md) §3) |
 | Several jobs applying different file sets against one state location | Each run deletes what the other applied. Use one state location per complete resource set; serializing jobs doesn't help |
 | Using `--state-file` in CI instead of remote backend | Use `--state-remote-uri`; local files are lost between runs |

@@ -190,15 +190,15 @@ spec:
     compact: team-payments-events-compact
     deleteCompact: team-payments-events-dc
   autoManaged: false
-  offsetCorrectness: false
 ```
 
 - `spec.physicalTopics.delete` is mandatory. `compact` and `deleteCompact` are optional.
 - Each physical topic must have the matching `cleanup.policy`.
 - `autoManaged: true` auto-creates/extends physical topics.
-- `offsetCorrectness` is deprecated since 3.21 (removal in 3.24) and the docs advise against enabling it: leave it `false`.
+- `offsetCorrectness` was removed in Gateway 3.24 (omit it).
 - Changing a ConcentrationRule does not affect previously created concentrated topics.
 - A topic creation fails if its `cleanup.policy` has no matching physical topic configured.
+- Since Gateway 3.24, VirtualCluster, GatewayGroup, AliasTopic, TopicView and GatewayServiceAccount support `metadata.labels` (during a rolling upgrade, apply labels only once all nodes run 3.24+).
 
 ## ACL management
 

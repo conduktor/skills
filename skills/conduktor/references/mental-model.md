@@ -10,14 +10,14 @@ Console resources: the version number must match the kind (`v2` for Topic, Group
 Transparent Kafka proxy. Handles: interceptors, virtual clusters, encryption, masking, traffic control.
 Gateway resources: `apiVersion: gateway/v2`.
 
-**CLI** -- `conduktor` binary (Go). kubectl-style verbs: `apply`, `get`, `delete`, `edit`, `template`.
+**CLI** -- `conduktor` binary (Go). kubectl-style verbs: `apply`, `get`, `delete`, `edit`, `template`, `token`, `run`, plus beta `consume`/`produce` (Console 1.50+, CLI 0.11+).
 Targets Console via `CDK_BASE_URL` or Gateway via `CDK_GATEWAY_BASE_URL`.
 
 Console and Gateway are **separate services**. Console can manage Gateway resources, but they deploy independently.
 
 ## 2. Gateway resource model
 
-All Gateway resources: `apiVersion: gateway/v2`. 6 resource kinds, plus `TopicView` (GA in 3.20):
+All Gateway resources: `apiVersion: gateway/v2`. 6 resource kinds, plus `TopicView` (GA in 3.20). Since Gateway 3.24, VirtualCluster, GatewayGroup, AliasTopic, TopicView and GatewayServiceAccount also support `metadata.labels` (during a rolling upgrade, apply labels only once all nodes run 3.24+).
 
 | Kind | Purpose |
 |---|---|
@@ -109,7 +109,7 @@ Maps a physical topic into a vCluster: `metadata: { name: alias, vCluster: vc }`
 
 ### ConcentrationRule
 
-Routes virtual topic creation into shared physical topics based on `cleanup.policy`. `autoManaged: true` = auto-create physical topics. `offsetCorrectness` is deprecated since 3.21 (removal planned in 3.24): leave it `false`. Spec changes do NOT affect previously created concentrated topics.
+Routes virtual topic creation into shared physical topics based on `cleanup.policy`. `autoManaged: true` = auto-create physical topics. `offsetCorrectness` was removed in Gateway 3.24 (omit it). Spec changes do NOT affect previously created concentrated topics.
 
 ```yaml
 apiVersion: gateway/v2
@@ -120,7 +120,6 @@ spec:
   pattern: titi-.*
   physicalTopics: { delete: titi-delete, compact: titi-compact, deleteCompact: titi-cd }
   autoManaged: false
-  offsetCorrectness: false
 ```
 
 ## 3. Virtual clusters
@@ -260,7 +259,7 @@ Legacy constraint-based policy for topics only, replaced by ResourcePolicy. Sinc
 
 ### ApplicationGroup
 
-Console RBAC scoped to an Application. Grants permissions on resources within specific ApplicationInstances. `spec.members` is **required by the API** — set to `[]` when using `externalGroups` for IdP-managed membership.
+Console RBAC scoped to an Application. Grants permissions on resources within specific ApplicationInstances. `spec.members` is **required by the API** — set to `[]` when using `externalGroups` for IdP-managed membership. Supports `metadata.labels` (Console 1.50+). With `CDK_APPLICATIONGROUPSTRICTSECURITY=true` (Console 1.49+), `ApplicationInstanceToken` can no longer create/modify `ApplicationGroup`: use an `ApplicationToken` (`conduktor token create application`).
 
 ```yaml
 apiVersion: self-serve/v1
@@ -288,7 +287,7 @@ spec:
 
 ### ApplicationInstancePermission
 
-Cross-team topic sharing. `spec` is **immutable** (delete and re-create to modify). `grantedTo` must be on same cluster.
+Cross-team topic sharing. `spec` is **immutable** (delete and re-create to modify). `grantedTo` must be on same cluster. Console 1.50+ rejects exact duplicate permissions (`Access already granted`), while re-applying an existing resource by name remains idempotent.
 
 ```yaml
 apiVersion: self-serve/v1
@@ -306,7 +305,7 @@ spec:
 
 ## 5. Console resource model
 
-Key kinds and versions: `Topic`, `Subject`, `Connector`, `Group`, `User`, `KafkaCluster`, `KafkaConnectCluster` (v2); `ServiceAccount` (v1, Kafka ACLs of a principal on a cluster). Only the version number matters: `kafka/v2` and `v2` are equivalent. Never rewrite the string on resources managed with CLI state (see [guardrails.md](guardrails.md) §3).
+Key kinds and versions: `Topic`, `Subject`, `Connector`, `Group`, `User`, `KafkaCluster`, `KafkaConnectCluster` (v2); `ServiceAccount` (v1, Kafka ACLs of a principal on a cluster). Only the version number matters: `kafka/v2` and `v2` are equivalent. Keep existing `apiVersion` strings in state-managed repos (CLI `≤ 0.9.2` deletes and recreates on string changes; see [guardrails.md](guardrails.md) §3).
 
 ```yaml
 apiVersion: kafka/v2

@@ -113,6 +113,19 @@ await consumer.subscribe({ topic: "click.screen-events", fromBeginning: true });
 await consumer.run({ eachMessage: async ({ message }) => console.log(message.value.toString()) });
 ```
 
+## Quick read/write via CLI (Console 1.50+, CLI 0.11+, beta)
+
+To inspect records or produce test data from the terminal without writing client code, use `conduktor consume` and `conduktor produce` (routes through Console's Records API under your Console RBAC):
+
+```bash
+# Read the 10 newest records (add -J for JSON lines, --from 1h, --all, -K ' => ')
+conduktor consume click.screen-events --cluster prod --last 10
+
+# Dry-run validate, then produce JSON lines (Console serializes using the subject's latest schema)
+echo '{"event":"click","id":1}' | conduktor produce click.screen-events --cluster prod -k k1 --dry-run
+echo '{"event":"click","id":1}' | conduktor produce click.screen-events --cluster prod -k k1 -T
+```
+
 ## Schema Registry
 
 Gateway proxies the Kafka protocol only, not Schema Registry HTTP calls. Point `schema.registry.url` at your real Schema Registry, with its own credentials. Some platforms also run Conduktor's separate Schema Registry Proxy; ask your platform team for its URL. Interceptors that read schemas (encryption, validation) fetch them from the registry configured on the Gateway side.
