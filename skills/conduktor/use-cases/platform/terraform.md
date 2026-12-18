@@ -4,7 +4,7 @@
 
 1. Check if there are existing `.tf` files in the workspace
 2. Ask what to manage: Console resources, Gateway resources, or both. Self-service resources need an Enterprise Console license ([guardrails](../../references/guardrails.md) §1)
-3. If no provider config exists, generate the `conduktor` provider block (`version = "~> 1.5"`) with the correct `mode` and auth env vars
+3. If no provider config exists, generate the `conduktor` provider block (`version = "~> 1.7"`) with the correct `mode` and auth env vars
 4. Discover existing resources: `conduktor get all --console -o yaml` / `--gateway -o yaml` (root kinds only), plus `conduktor get Topic --cluster <id> -o yaml` for each cluster
 5. Generate `conduktor_*` resource blocks in HCL matching the discovered resources, **plus an `import {}` block for each one that already exists** ([Adopting existing resources](#adopting-existing-resources)), and `lifecycle { prevent_destroy = true }` on topics
 6. If managing both Console and Gateway, generate provider aliases
@@ -32,7 +32,7 @@ terraform {
   required_providers {
     conduktor = {
       source  = "conduktor/conduktor"
-      version = "~> 1.5"   # "~> 0.1" would resolve to 0.5.0 and exclude every 1.x release
+      version = "~> 1.7"   # "~> 0.1" would resolve to 0.5.0 and exclude every 1.x release
     }
   }
 }
@@ -303,10 +303,10 @@ Other import IDs are listed in each resource's Import section in the registry do
 
 ## Full resource list
 
-As of provider 1.5.1 (no resource was added since 1.0.0; there are no data sources):
-- **Console (16):** `console_user_v2`, `console_group_v2`, `console_kafka_cluster_v2`, `console_kafka_connect_v2`, `console_topic_v2`, `console_kafka_subject_v2`, `console_ksqldb_cluster_v2`, `console_connector_v2`, `console_service_account_v1` (Kafka ACLs of a principal on a cluster), `console_partner_zone_v2`, `console_resource_policy_v1` (Topic, Connector, Subject, ApplicationGroup), `console_application_v1`, `console_application_instance_v1`, `console_application_group_v1`, `console_application_instance_permission_v1`, `console_topic_policy_v1` (creation blocked since Console 1.47; the plan fails on Console > 1.46.2).
-- **Gateway (4):** `gateway_virtual_cluster_v2`, `gateway_interceptor_v2`, `gateway_service_account_v2`, `gateway_token_v2`.
-- **Generic (1):** `conduktor_generic`, experimental and Console-only. It covers the kinds known to the embedded CLI catalog (not Integration, GlueSchema or the templates).
+As of provider 1.7.0 (there are no data sources):
+- **Console (18):** `console_user_v2`, `console_group_v2`, `console_kafka_cluster_v2` (supports `client_metrics_collectors` in 1.6+), `console_kafka_connect_v2`, `console_topic_v2`, `console_topic_template_v2` (1.6+), `console_kafka_subject_v2`, `console_ksqldb_cluster_v2`, `console_connector_v2`, `console_connector_template_v2` (1.6+), `console_service_account_v1` (Kafka ACLs of a principal on a cluster), `console_partner_zone_v2`, `console_resource_policy_v1`, `console_application_v1`, `console_application_instance_v1`, `console_application_group_v1`, `console_application_instance_permission_v1`, `console_topic_policy_v1` (creation blocked since Console 1.47; plan fails on Console > 1.46.2).
+- **Gateway (6):** `gateway_virtual_cluster_v2`, `gateway_interceptor_v2`, `gateway_service_account_v2`, `gateway_token_v2`, `gateway_group_v2` (1.6+), `gateway_alias_topic_v2` (1.7+).
+- **Generic (1):** `conduktor_generic`, experimental and Console-only. It covers the kinds known to its embedded CLI catalog (ctl 0.6.3 in provider 1.7.0): not Integration, GlueSchema, ChargebackCost, ChargebackLabel, ConfluentOrganization or the template kinds (use `console_topic_template_v2` / `console_connector_template_v2`).
 
 All names take the `conduktor_` prefix. The self-service resources fail without an Enterprise Console license.
 
@@ -314,7 +314,7 @@ All names take the `conduktor_` prefix. The self-service resources fail without 
 
 | Mistake | Fix |
 |---|---|
-| `version = "~> 0.1"` | It resolves to 0.5.0 and excludes every 1.x release. Use `~> 1.5` |
+| `version = "~> 0.1"` | It resolves to 0.5.0 and excludes every 1.x release. Use `~> 1.7` |
 | Applying HCL for resources that already exist | Import them first (`import {}` blocks); otherwise `apply` overwrites them and `destroy` later deletes them |
 | Deleting the YAML of imported resources from a stateful `conduktor apply` repo | Its next run deletes them. Hand them over first ([guardrails](../../references/guardrails.md) §3) |
 | Changing a topic's `partitions`, `replication_factor`, `name` or `cluster` | Forces destroy + create, with data loss. Use `prevent_destroy`; add partitions outside Terraform (`conduktor run topicAddPartitions`) |

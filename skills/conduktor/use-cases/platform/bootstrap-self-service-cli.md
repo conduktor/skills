@@ -36,7 +36,7 @@ For the exact bootstrap commands (with a `gh`-available path and a `git clone` f
    - `Application` per team/service boundary in `platform/applications/<app>/application.yml`
    - `ApplicationInstance` per app/cluster in `platform/applications/<app>/<instance>.yml` — resource prefixes from topic naming, `serviceAccount` from ACL analysis
    - `ApplicationInstancePermission` per cross-team READ pattern, in the **owning** app's `applications/<owning-app>/<instance>/instance-permissions.yml` (see [section 4](#4-generating-applicationinstancepermission-from-cross-team-read-patterns))
-   - `ApplicationGroup` per Console Group → Application mapping, in `applications/<app>/<instance>/application-groups.yml`
+   - `ApplicationGroup` per Console Group → Application mapping, in `applications/<app>/application-groups.yml` (managed with an `ApplicationToken` via `apply-app-groups.yml`)
    - `Topic`, `Subject`, `Connector` in the matching `applications/<app>/<instance>/` folder
    - `ResourcePolicy` files in `platform/policies/` — start from [references/resource-policy-examples.md](../../references/resource-policy-examples.md). Before writing them, present the observed config ranges (e.g. "partition counts 3–6, retention 7d–28d") and ask the user to confirm or adjust the bounds — don't silently tune values.
    - Update CODEOWNERS in the template to match the discovered application teams (replace placeholder team slugs)
@@ -227,7 +227,7 @@ The agent offers to `--dry-run` each step before applying.
 |---|---|
 | Running discovery with an ApplicationInstanceToken instead of AdminToken | Bootstrap requires full visibility. Use an AdminToken for all discovery commands. |
 | Using `conduktor get all -c` and expecting Topics/ServiceAccounts | `get all` only returns global resources. Topics, ServiceAccounts, Subjects, Connectors and KafkaConnectClusters are cluster-scoped — fetch them per cluster with `--cluster <id>`. |
-| Adopting existing topics into a repo applied with CLI state, then editing their description or adding labels | Under state that deletes and recreates the topic. Export topics with the metadata you want to keep before the first stateful apply, and dry-run with state before any later edit ([guardrails](../../references/guardrails.md) §3) |
+| Adopting existing topics into a stateful CLI repo on CLI ≤ 0.9.2, or emptying a stateful folder on CLI 0.9.3+ | Deletes tracked topics and their data. Export desired metadata up front, and always dry-run with state before merging ([guardrails](../../references/guardrails.md) §3) |
 | Assigning a topic to the wrong Application based on prefix alone | Validate with service account ACLs — the SA with WRITE access is the true owner. |
 | Splitting topic names on the first `.` only | Real topic names use mixed delimiters and multi-segment prefixes (e.g., `prod.us.payments.tx-created`). Tokenize by all delimiters and find the grouping depth from the prefix tree. |
 | Missing cross-team READ patterns | Check all SA ACLs for READ on prefixes they don't own. Each one needs an ApplicationInstancePermission. |

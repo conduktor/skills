@@ -32,7 +32,7 @@ The user wants Conduktor Gateway with a Community Edition (CE) license: the free
    ```yaml
    services:
      conduktor-gateway:
-       image: conduktor/conduktor-gateway:3.21.1
+       image: conduktor/conduktor-gateway:3.24.0
        ports:
          - "6969-6974:6969-6974"   # one port per broker, about 2x the broker count
          - "8888:8888"             # admin API and health
