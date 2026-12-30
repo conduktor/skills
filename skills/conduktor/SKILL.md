@@ -24,7 +24,7 @@ Conduktor is three products that work together around Apache Kafka:
 
 Console and Gateway are separate services. Console can manage Gateway, but they deploy independently.
 
-Version baseline: written for Console 1.43–1.45, Gateway 3.17 and CLI 0.7; re-verified on Console 1.50.0, Gateway 3.24.0, CLI 0.11.0, Helm charts console-1.35.0 / conduktor-gateway-3.26.0 and Terraform provider 1.7.0 (2026-12). For version-sensitive details, confirm with the docs MCP.
+Version baseline: written for Console 1.43–1.45, Gateway 3.17 and CLI 0.7; re-verified on Console 1.50.0 (Docker quick start on 1.50.1), Gateway 3.24.0, CLI 0.11.0, Helm charts console-1.35.0 / conduktor-gateway-3.26.0 and Terraform provider 1.7.0 (2026-12). For version-sensitive details, confirm with the docs MCP.
 
 ## Always read first
 

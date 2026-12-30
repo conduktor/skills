@@ -2,45 +2,23 @@
 
 ## Agent workflow
 
-1. Check prereqs: run `docker --version`, `kubectl version --client`, `helm version` to see what's available
-2. Ask the user's goal:
-   - **Quick test**: just try Conduktor with a demo Kafka cluster → use the official quick-start. To try Gateway, use [gateway-community-edition.md](gateway-community-edition.md) instead: the Console quick-start has no Gateway
-   - **Connect to existing cluster**: the user already has Kafka (vanilla, Confluent Cloud, AWS MSK, Aiven, Redpanda) → generate a custom config
-   - **Production deployment**: full setup with Helm/K8s, SSO, monitoring → walk through all options
-3. **Quick test path**:
-   - **Before starting**: check if port 8080 is available with `lsof -i :8080 -sTCP:LISTEN`. If taken, either free it or remap to another port (e.g., `"8088:8080"`) in the compose file.
-   - Run `curl -L https://releases.conduktor.io/quick-start -o docker-compose.yml && docker compose up -d`
-   - Poll health: `until curl -sf http://localhost:8080/api/health/ready; do sleep 5; done`
-   - Tell the user: Console at http://localhost:8080 — it will show an onboarding screen to create the first admin account
-   - This includes Console + 2x PostgreSQL (metadata + SQL) + Monitoring (Cortex) + Redpanda + Schema Registry + sample data generator (no Gateway)
-   - **If Console crashes**: always use `docker compose down && docker compose up -d` (full network recreation), NOT `docker compose restart`. DNS resolution failures on macOS Docker Desktop are common and require the network to be torn down and recreated.
-4. **Existing cluster path**:
-   - Ask: what Kafka flavor? (vanilla, Confluent Cloud, AWS MSK, Aiven, Redpanda)
-   - Ask: bootstrap servers, auth type (PLAINTEXT, SASL_PLAINTEXT, SASL_SSL, SSL), credentials
-   - Ask: schema registry URL if applicable
-   - Ask: want Gateway too or Console only?
-   - For Gateway, generate the `KAFKA_*` env vars for that flavor (see below). With a Community Edition license, Gateway runs `KAFKA_MANAGED` only: follow [gateway-community-edition.md](gateway-community-edition.md). Console ignores `KAFKA_*`: register the cluster in Console through the UI, `CDK_CLUSTERS_0_*` env vars, a `clusters:` entry in platform-config, or a `KafkaCluster` resource
-   - For Confluent Cloud: include `kafkaFlavor` config with cloud API key, environment ID, cluster ID
-   - For AWS MSK with IAM: include IAM callback handler config
-   - Offer to run `docker compose up -d` or `helm install`
-   - Verify with health check, then help add the cluster in Console if needed
-5. **Production path**:
-   - Ask: Docker Compose or Helm/K8s?
-   - Ask: Console only, Gateway only, or both?
-   - Ask: auth method? (local users, LDAP/AD, OAuth2/OIDC via Auth0/Okta/Cognito)
-   - Ask: license key? Gateway won't start without one (`GATEWAY_LICENSE_KEY`, 3.18+). Console without a license runs as Community Edition: 50 users, 3 clusters, 2 custom alerts, 1 masking policy, and no self-service, data quality policies or group permissions (`GET /api/public/info/v1/license` shows the exact limits)
-   - Ask: external PostgreSQL connection details
-   - Generate complete config with all env vars, SSO blocks, monitoring, health probes
-   - Include security checklist items in comments
-6. After any deployment, verify health endpoints and help configure CLI auth:
-   - `export CDK_BASE_URL=http://localhost:8080`
-   - `export CDK_API_KEY=<from Console UI: Settings > API Keys>`, or without the UI: `CDK_USER=admin@company.io CDK_PASSWORD='<pwd>' conduktor token create admin cli`
-   - `conduktor run whoami` to verify (read the output: `run` exits 0 even on errors)
-   - Gateway: `curl -f http://localhost:8888/health/ready`
+For a local install, check `docker compose version` and whether a previous installation or another process already uses the host ports. Reuse the user's existing project when updating it. Leave unrelated services running.
 
-## When to use this
+| Goal | Start one local stack |
+|---|---|
+| Try Console with Redpanda, Schema Registry and simulated traffic | `docker compose -f oci://conduktor/demo up -d --wait` |
+| Connect Console to existing Kafka | `docker compose -f oci://conduktor/demo:console up -d --wait` |
+| Try Gateway | Follow [Gateway Community Edition](gateway-community-edition.md). Neither Console stack includes Gateway. |
 
-When deploying Conduktor Console (UI + API) and/or Gateway (Kafka proxy) via Docker Compose or Kubernetes. Covers minimal bootable configs, env var reference, health checks, and combined deployments.
+Both Console setups use port 8080. The demo also uses 19092 and 18081. For port conflicts, custom settings or Compose without OCI support, use the [editable files](#editable-compose-files).
+Verify `curl -fsS http://127.0.0.1:8080/api/health/ready` on the chosen port. Direct the user to http://localhost:8080 to create the first admin account. The demo cluster is `local-kafka`.
+Keep the same `-f` argument for `ps`, `logs --tail 40 conduktor-console` and `down`. For example, `docker compose -f oci://conduktor/demo down` stops the demo and keeps its data. Never add `-v` without explicit approval to delete data.
+
+For existing Kafka, use **Settings → Clusters → Add cluster**. Confirm the provider, bootstrap addresses reachable from the container, authentication method and optional Schema Registry URL. For scripted setup, use `CDK_CLUSTERS_0_*`, platform-config `clusters:` or a `KafkaCluster` resource. Console ignores Gateway's `KAFKA_*` variables. Include `kafkaFlavor` with environment ID, cluster ID and cloud API key for Confluent Cloud, or the IAM callback handler for AWS MSK IAM.
+
+For production, confirm Console and/or Gateway, Compose or Helm, authentication (local, LDAP/AD or OIDC), license and external PostgreSQL. Check `kubectl version --client` and `helm version` for Kubernetes. Include SSO, monitoring, health probes and secret handling. Gateway 3.18+ requires `GATEWAY_LICENSE_KEY`. An unlicensed Console runs Community Edition (50 users, 3 clusters, 2 custom alerts, 1 masking policy, no self-service, data quality policies or group permissions). Verify limits at `GET /api/public/info/v1/license`.
+
+For CLI access, set `CDK_BASE_URL` to the actual Console URL and `CDK_API_KEY` from Settings → API Keys or `conduktor token create admin cli` with `CDK_USER` and `CDK_PASSWORD` set. Read the output of `conduktor run whoami` because it exits 0 even on errors. For Gateway, check `curl -f http://localhost:8888/health/ready`.
 
 ## Console
 
@@ -60,62 +38,17 @@ When deploying Conduktor Console (UI + API) and/or Gateway (Kafka proxy) via Doc
 | `CDK_ORGANIZATION_NAME` | Organization name | No (default: `"Conduktor"`) |
 | `CDK_ADMIN_EMAIL` | Root admin account email | Yes (Helm); in Docker, the first-run onboarding screen can create it |
 | `CDK_ADMIN_PASSWORD` | Root admin password. Min 8 chars, mixed case, number, symbol; a weak one stops Console at startup | With `CDK_ADMIN_EMAIL` |
-| `CDK_LICENSE` | License key. Without one, Console runs as Community Edition (limited, see workflow step 5) | No |
+| `CDK_LICENSE` | License key. Without one, Console runs as Community Edition (see Agent workflow) | No |
 
 Database URL format: `[jdbc:]postgresql://[user[:password]@][[netloc][:port],...][/dbname][?param1=value1&...]`
 
 Alternative: decompose via `CDK_DATABASE_HOSTS_0_HOST`, `CDK_DATABASE_HOSTS_0_PORT`, `CDK_DATABASE_NAME`, `CDK_DATABASE_USERNAME`, `CDK_DATABASE_PASSWORD`. The older `CDK_DATABASE_HOST`/`_PORT` still work but are deprecated.
 
-### Docker Compose example
+### Editable Compose files
 
-```yaml
-services:
-  postgresql:
-    image: postgres:14
-    hostname: postgresql
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-    environment:
-      POSTGRES_DB: "conduktor"
-      POSTGRES_USER: "conduktor"
-      POSTGRES_PASSWORD: "change_me"
-      POSTGRES_HOST_AUTH_METHOD: "scram-sha-256"
-    healthcheck:
-      test: pg_isready -U conduktor -d conduktor
-      interval: 5s
-      retries: 10
-
-  conduktor-console:
-    image: conduktor/conduktor-console:1.50.0   # pin the version
-    depends_on:
-      postgresql:
-        condition: service_healthy   # Console exits if PG isn't accepting connections yet
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    volumes:
-      - conduktor_data:/var/conduktor
-    environment:
-      CDK_DATABASE_URL: "postgresql://conduktor:change_me@postgresql:5432/conduktor"
-      CDK_ORGANIZATION_NAME: "demo"
-      CDK_ADMIN_EMAIL: "admin@company.io"
-      CDK_ADMIN_PASSWORD: "Change_me1!"
-      CDK_LICENSE: "${CDK_LICENSE:-}"
-
-volumes:
-  pg_data: {}
-  conduktor_data: {}
-```
-
-The image ships its own healthcheck on `/api/health/ready`, so no override is needed.
-
-### Health check
-
-```bash
-curl -f http://localhost:8080/api/health/ready
-```
-
-Returns HTTP 200 when Console is ready. Liveness: `/api/health/live`. Readiness: `/api/health/ready`. Use readiness for Docker healthcheck and Kubernetes readiness probes.
+Use a new, empty directory. For the demo run `curl -fsSL https://releases.conduktor.io/quick-start -o compose.yaml`. For an existing Kafka cluster run `curl -fsSL https://releases.conduktor.io/console -o compose.yaml`. Only continue after a successful download.
+Set `CONDUKTOR_CONSOLE_PORT` in that directory's `.env` if needed. The demo also supports `CONDUKTOR_KAFKA_PORT` and `CONDUKTOR_SCHEMA_REGISTRY_PORT`. Use `docker compose -f compose.yaml up -d --wait` from that directory and keep using that file to reuse its volumes.
+The Console image checks `/api/health/ready` itself. Use that path for readiness and `/api/health/live` for liveness.
 
 ## Gateway
 
@@ -361,5 +294,5 @@ Callback URL: `http(s)://<console-host>:<port>/oauth/callback/<config-name>`
 | Port routing with non-sequential broker IDs | IDs 100/200/300 need ports for the whole 100–300 range from `GATEWAY_MIN_BROKERID`; use SNI routing |
 | Helm Console install without `config.database.name` | CrashLoopBackOff on `Missing mandatory database name.` |
 | Precedence between config file and env vars | Env vars override `platform-config.yaml`. Console secrets accept a `_FILE` suffix (e.g. `CDK_LICENSE_FILE=/run/secrets/license`); Gateway has no `_FILE` support (`GATEWAY_ENV_FILE` instead) |
-| Docker Desktop stale port bindings (macOS) | If Console crashes, Docker Desktop may keep the host port allocated after `docker compose down` (`lsof -i :8080` shows `com.docker`). Restart Docker Desktop, or remap the port (e.g. `"8088:8080"`) |
-| DNS resolution failures on macOS Docker Desktop | Console crashes with `java.net.UnknownHostException: postgresql`. `docker compose restart` reuses the network and doesn't fix it; run `docker compose down && docker compose up -d` |
+| Port occupied | Keep the listener running. Use the editable file with a free host port and report the actual URL. |
+| `java.net.UnknownHostException: postgresql` on Docker Desktop | Check the database and network first. If the project needs a fresh network, use its original Compose reference for `down` then `up -d --wait`. A restart reuses the network. |
