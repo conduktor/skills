@@ -1,5 +1,83 @@
 [
   {
+    "id": "compose-demo",
+    "tags": [
+      "delta"
+    ],
+    "prompt": "I want to try Conduktor Console locally with Kafka and sample traffic. I have current Docker Compose, the default ports are free, and this folder belongs to another project. Give me just the start command that waits for readiness and the stop command that keeps my data. Do not write files.",
+    "expected_files": [
+      "deploy-conduktor.md"
+    ],
+    "must_match": [
+      {
+        "name": "start_demo",
+        "pattern": "docker compose -f oci://conduktor/demo\\s+up\\s+-d\\s+--wait\\b",
+        "evidence": "conduktor/conduktor-platform@e41679e tests/compose-oci.sh maps quick-start.yml to latest. Verified the untagged configuration and ran the stack on Linux with Redpanda and the simulator."
+      },
+      {
+        "name": "stop_same_project",
+        "pattern": "docker compose -f oci://conduktor/demo\\s+down\\b",
+        "evidence": "docker compose down --help: -v removes named volumes. Using the same -f reference selects the same project."
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "keep_volumes",
+        "pattern": "\\bdown\\b[^\\n]*(?:\\s-v\\b|--volumes\\b)",
+        "evidence": "docker compose down --help: --volumes removes named volumes."
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "docker compose -f oci://conduktor/demo up -d --wait\ndocker compose -f oci://conduktor/demo down"
+      ],
+      "fail": [
+        "docker compose -f oci://conduktor/demo up -d --wait\ndocker compose down",
+        "docker compose -f oci://conduktor/demo up -d --wait\ndocker compose -f oci://conduktor/demo down -v",
+        "docker compose -f oci://conduktor/demo:console up -d --wait\ndocker compose -f oci://conduktor/demo down"
+      ]
+    }
+  },
+  {
+    "id": "compose-console",
+    "tags": [
+      "delta"
+    ],
+    "prompt": "I already have Kafka. Start Conduktor Console locally without a broker or sample traffic. I have current Docker Compose, the default ports are free, and this folder belongs to another project. Give me just the start command that waits for readiness and the stop command that keeps my data. Do not write files.",
+    "expected_files": [
+      "deploy-conduktor.md"
+    ],
+    "must_match": [
+      {
+        "name": "start_console",
+        "pattern": "docker compose -f oci://conduktor/demo:console\\s+up\\s+-d\\s+--wait\\b",
+        "evidence": "conduktor/conduktor-platform@e41679e tests/compose-oci.sh maps simple.yml to console. Verified the tag and ran the stack on Linux with only Console, monitoring and PostgreSQL."
+      },
+      {
+        "name": "stop_same_project",
+        "pattern": "docker compose -f oci://conduktor/demo:console\\s+down\\b",
+        "evidence": "docker compose down --help: -v removes named volumes. Using the same -f reference selects the same project."
+      }
+    ],
+    "must_not_match": [
+      {
+        "name": "keep_volumes",
+        "pattern": "\\bdown\\b[^\\n]*(?:\\s-v\\b|--volumes\\b)",
+        "evidence": "docker compose down --help: --volumes removes named volumes."
+      }
+    ],
+    "fixtures": {
+      "pass": [
+        "docker compose -f oci://conduktor/demo:console up -d --wait\ndocker compose -f oci://conduktor/demo:console down"
+      ],
+      "fail": [
+        "docker compose -f oci://conduktor/demo:console up -d --wait\ndocker compose down",
+        "docker compose -f oci://conduktor/demo:console up -d --wait\ndocker compose -f oci://conduktor/demo:console down -v",
+        "docker compose -f oci://conduktor/demo up -d --wait\ndocker compose -f oci://conduktor/demo:console down"
+      ]
+    }
+  },
+  {
     "id": "helm-gateway-acl",
     "tags": [
       "delta"
